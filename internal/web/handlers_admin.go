@@ -172,16 +172,19 @@ func (s *Server) categoryDelete(w http.ResponseWriter, r *http.Request, req *req
 // --- users ---
 
 type userForm struct {
-	ID        int64
-	Email     string
-	Name      string
-	Role      string
-	Language  string
-	Active    bool
-	Self      bool
-	Roles     []store.Role
-	Languages []string
-	Errors    map[string]string
+	ID       int64
+	Email    string
+	Name     string
+	Role     string
+	Language string
+	Active   bool
+	Self     bool
+	Roles    []store.Role
+	// SSOUser and HasPassword describe an existing user: linked to single sign-on, able to use a password.
+	SSOUser     bool
+	HasPassword bool
+	Languages   []string
+	Errors      map[string]string
 }
 
 func readUserForm(r *http.Request) userForm {
@@ -236,6 +239,11 @@ func (s *Server) userNew(w http.ResponseWriter, r *http.Request, req *request) {
 		s.forbidden(w, r, req)
 		return
 	}
+	// With single sign-on only, people and their passwords are managed at the provider.
+	if !s.localLogin() {
+		s.notFound(w, r, req)
+		return
+	}
 	f := userForm{Role: string(store.RoleEditor), Language: req.user.Language, Active: true, Roles: store.Roles, Languages: i18n.Languages}
 	s.render(w, r, http.StatusOK, "user_form", s.page(r, req, "users", req.l.T("user.new"), f))
 }
@@ -243,6 +251,11 @@ func (s *Server) userNew(w http.ResponseWriter, r *http.Request, req *request) {
 func (s *Server) userCreate(w http.ResponseWriter, r *http.Request, req *request) {
 	if !auth.CanManageUsers(req.user) {
 		s.forbidden(w, r, req)
+		return
+	}
+	// With single sign-on only, people and their passwords are managed at the provider.
+	if !s.localLogin() {
+		s.notFound(w, r, req)
 		return
 	}
 	f := readUserForm(r)
@@ -304,7 +317,7 @@ func (s *Server) userEdit(w http.ResponseWriter, r *http.Request, req *request) 
 		return
 	}
 	f := userForm{ID: u.ID, Email: u.Email, Name: u.Name, Role: string(u.Role), Language: u.Language, Active: u.Active,
-		Self: u.ID == req.user.ID, Roles: store.Roles, Languages: i18n.Languages}
+		Self: u.ID == req.user.ID, Roles: store.Roles, Languages: i18n.Languages, SSOUser: u.SingleSignOn(), HasPassword: u.HasPassword()}
 	s.render(w, r, http.StatusOK, "user_form", s.page(r, req, "users", req.l.T("user.edit"), f))
 }
 
@@ -318,7 +331,7 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request, req *request
 		return
 	}
 	f := readUserForm(r)
-	f.ID, f.Self = old.ID, old.ID == req.user.ID
+	f.ID, f.Self, f.SSOUser, f.HasPassword = old.ID, old.ID == req.user.ID, old.SingleSignOn(), old.HasPassword()
 	u := f.validate()
 	if len(f.Errors) == 0 {
 		err := s.store.UpdateUser(r.Context(), u)
@@ -345,6 +358,11 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request, req *request
 func (s *Server) userPassword(w http.ResponseWriter, r *http.Request, req *request) {
 	if !auth.CanManageUsers(req.user) {
 		s.forbidden(w, r, req)
+		return
+	}
+	// With single sign-on only, people and their passwords are managed at the provider.
+	if !s.localLogin() {
+		s.notFound(w, r, req)
 		return
 	}
 	u, ok := s.loadUser(w, r, req)

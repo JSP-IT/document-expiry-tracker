@@ -1,11 +1,14 @@
 # syntax=docker/dockerfile:1
-FROM golang:1.27.4 AS build
+# The build stage runs on the build machine and cross-compiles, so multi-arch images need no emulation.
+FROM --platform=$BUILDPLATFORM golang:1.27.4 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
       -o /out/document-expiry-tracker ./cmd/document-expiry-tracker \
  && mkdir -p /out/data
 

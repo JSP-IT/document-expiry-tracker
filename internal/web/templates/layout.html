@@ -18,6 +18,7 @@
 <header class="site">
 <nav class="container">
 <ul>
+{{with .Auth.SuiteURL}}<li><a href="{{.}}/" class="suite-link">{{$.L.T "sso.suite_link"}}</a></li>{{end}}
 <li><a href="/" class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><span><strong>{{.L.T "app.name"}}</strong>{{with .OrgName}}<small>{{.}}</small>{{end}}</span></a></li>
 </ul>
 {{if .SignedIn}}

@@ -20,6 +20,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
 	"github.com/JSP-IT/document-expiry-tracker/internal/reminders"
+	"github.com/JSP-IT/document-expiry-tracker/internal/sso"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
 )
 
@@ -39,6 +40,15 @@ type Config struct {
 	DefaultLang  string
 	BaseURL      string
 	Version      string
+
+	// SSO is the single sign-on client, or nil when single sign-on is off.
+	SSO *sso.Client
+	// NoLocalLogin turns off password sign-in when single sign-on is on (AUTH_LOCAL_LOGIN=false).
+	NoLocalLogin bool
+	// SSOProviderName is shown on the single sign-on button; empty gives a generic text.
+	SSOProviderName string
+	// SuiteURL is the JSP Business Suite dashboard, linked from the header; empty hides the link.
+	SuiteURL string
 }
 
 // Server handles HTTP requests.
@@ -48,6 +58,8 @@ type Server struct {
 	mailer    reminders.Mailer // nil when SMTP is not configured
 	scheduler *reminders.Scheduler
 	throttle  *auth.Throttle
+	pending   *sso.Pendings
+	csp       string
 	pages     map[string]*template.Template
 	log       *slog.Logger
 	Now       func() time.Time
@@ -65,7 +77,14 @@ func New(cfg Config, st *store.Store, mailer reminders.Mailer, scheduler *remind
 		cfg.SessionMax = 7 * 24 * time.Hour
 	}
 	s := &Server{cfg: cfg, store: st, mailer: mailer, scheduler: scheduler, log: log,
-		throttle: auth.NewThrottle(5, 15*time.Minute), Now: time.Now}
+		throttle: auth.NewThrottle(5, 15*time.Minute), pending: &sso.Pendings{}, Now: time.Now}
+	formAction := "'self'"
+	if cfg.SSO != nil {
+		// Signing out redirects the form submission to the provider.
+		formAction += " " + cfg.SSO.IssuerOrigin()
+	}
+	s.csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+		"connect-src 'self'; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
 	pages, err := parseTemplates()
 	if err != nil {
 		return nil, err
@@ -95,6 +114,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("POST /language", s.setLanguage)
+	mux.HandleFunc("GET /auth/oidc/login", s.ssoLogin)
+	mux.HandleFunc("GET /auth/oidc/callback", s.ssoCallback)
+	mux.HandleFunc("GET /api/suite/summary", s.suiteSummary)
 
 	authed := func(pattern string, h func(http.ResponseWriter, *http.Request, *request)) {
 		mux.Handle(pattern, s.requireUser(h))
@@ -249,8 +271,7 @@ func (s *Server) requireUser(h func(http.ResponseWriter, *http.Request, *request
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "+
-			"connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+		h.Set("Content-Security-Policy", s.csp)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")

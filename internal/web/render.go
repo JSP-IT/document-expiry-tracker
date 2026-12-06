@@ -85,6 +85,7 @@ type Page struct {
 	Version string
 	Loc     *time.Location
 	Data    any
+	Auth    authInfo
 }
 
 // CanCreate and the other Can methods tell the templates which actions to offer.
@@ -97,7 +98,7 @@ func (p Page) SignedIn() bool                  { return p.User.ID != 0 }
 
 func (s *Server) page(r *http.Request, req *request, nav, title string, data any) Page {
 	p := Page{Nav: nav, Title: title, Data: data, Today: s.today(), Version: s.cfg.Version, Loc: s.cfg.Location,
-		OrgName: s.store.Setting(r.Context(), "org_name", "")}
+		OrgName: s.store.Setting(r.Context(), "org_name", ""), Auth: s.authInfo()}
 	if req != nil {
 		p.L, p.User, p.CSRF = req.l, req.user, req.session.CSRFToken
 	} else {

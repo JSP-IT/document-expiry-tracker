@@ -30,11 +30,18 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.page(r, nil, "login", "", loginData{Next: safeNext(r.URL.Query().Get("next"))})
+	if e := r.URL.Query().Get("error"); e == "sso" {
+		p.Error = p.L.T("sso.failed")
+	}
 	p.Title = p.L.T("login.title")
 	s.render(w, r, http.StatusOK, "login", p)
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if !s.localLogin() {
+		http.NotFound(w, r)
+		return
+	}
 	email := strings.TrimSpace(r.PostFormValue("email"))
 	password := r.PostFormValue("password")
 	next := safeNext(r.PostFormValue("next"))
@@ -81,10 +88,19 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	var idToken string
 	if sess, ok := sessionOf(r); ok {
+		idToken = sess.IDToken
 		s.store.DeleteSession(r.Context(), sess.TokenHash)
 	}
 	s.setSessionCookie(w, "", -1)
+	// A single sign-on session also ends at the provider, which then returns to the start page.
+	if s.cfg.SSO != nil && idToken != "" && s.cfg.BaseURL != "" {
+		if target := s.cfg.SSO.LogoutURL(r.Context(), idToken, s.cfg.BaseURL+"/"); target != "" {
+			redirect(w, r, target)
+			return
+		}
+	}
 	redirect(w, r, "/login?notice=signed_out")
 }
 
@@ -107,6 +123,10 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, req *reques
 }
 
 func (s *Server) accountPassword(w http.ResponseWriter, r *http.Request, req *request) {
+	if !s.localLogin() || !req.user.HasPassword() {
+		s.notFound(w, r, req)
+		return
+	}
 	current, next, confirm := r.PostFormValue("current"), r.PostFormValue("new"), r.PostFormValue("confirm")
 	fail := func(key string) {
 		p := s.page(r, req, "account", req.l.T("account.title"), accountData{Languages: i18n.Languages})

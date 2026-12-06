@@ -6,6 +6,29 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+Single sign-on and JSP Business Suite integration.
+
+### Added
+
+- Single sign-on with any OpenID Connect provider (`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`): the
+  authorization code flow with PKCE, a single sign-on button on the sign-in page and sign-out at the provider. People
+  are linked to users by the provider's subject or by a verified email address, or created at their first
+  sign-in, and get their role (`viewer`, `editor` or `admin`) from the provider's client roles.
+- `AUTH_LOCAL_LOGIN=false` for single sign-on only: no password sign-in, password changes or adding users in the
+  tracker, and no `ADMIN_EMAIL` needed on the first start.
+- `GET /api/suite/summary` for the JSP Business Suite dashboard: expired documents, documents expiring soon,
+  documents that need the person's attention and all documents, with the person's own permissions.
+- `SUITE_URL` shows a link back to the suite dashboard.
+- Container images for `linux/amd64` and `linux/arm64` on GitHub Container Registry
+  (`ghcr.io/jsp-it/document-expiry-tracker`).
+
+### Changed
+
+- The database gets a column for the single sign-on subject of users and the ID token of sessions (migration 2,
+  applied automatically).
+
 ## [0.1.0] - 2026-12-06
 
 First release.
@@ -40,5 +63,6 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JSP-IT/document-expiry-tracker/releases/tag/v0.1.0

@@ -1,0 +1,109 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$doc := $d.Doc}}
+{{$st := $doc.Status .Today}}
+<nav aria-label="breadcrumb"><ul><li><a href="/documents">{{.L.T "nav.documents"}}</a></li><li>{{$doc.Title}}</li></ul></nav>
+<div class="page-head">
+<div>
+<h1>{{$doc.Title}}</h1>
+<p>{{template "badge" (badge .L $st)}}{{if $doc.Confidential}} <span class="tag">{{.L.T "field.confidential"}}</span>{{end}}
+{{if not $doc.ExpiryDate.IsZero}}<span class="days-left">{{.L.DaysLeft ($doc.DaysLeft .Today)}}</span>{{end}}</p>
+</div>
+{{if .CanEdit $doc}}
+<div class="actions">
+<a href="/documents/{{$doc.ID}}/edit" role="button" class="secondary">{{.L.T "common.edit"}}</a>
+{{if $doc.Archived}}
+<form method="post" action="/documents/{{$doc.ID}}/restore" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="secondary outline">{{.L.T "document.restore"}}</button></form>
+{{else}}
+<form method="post" action="/documents/{{$doc.ID}}/archive" class="inline" data-confirm="{{.L.T "document.archive_confirm"}}"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="secondary outline">{{.L.T "document.archive"}}</button></form>
+{{end}}
+{{if .CanDelete $doc}}
+<form method="post" action="/documents/{{$doc.ID}}/delete" class="inline" data-confirm="{{.L.T "document.delete_confirm"}}"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="danger outline">{{.L.T "common.delete"}}</button></form>
+{{end}}
+</div>
+{{end}}
+</div>
+
+{{if $doc.Archived}}<p class="flash flash-info">{{.L.T "document.archived_note"}}</p>{{end}}
+
+<div class="grid-2">
+<section>
+<h2>{{.L.T "document.details"}}</h2>
+<dl class="details">
+<dt>{{.L.T "field.category"}}</dt><dd>{{with $doc.CategoryName}}{{.}}{{else}}–{{end}}</dd>
+<dt>{{.L.T "field.identifier"}}</dt><dd>{{with $doc.Identifier}}{{.}}{{else}}–{{end}}</dd>
+<dt>{{.L.T "field.owner"}}</dt><dd>{{with $doc.Owner}}{{.}}{{else}}–{{end}}</dd>
+<dt>{{.L.T "field.responsible"}}</dt><dd>{{with $doc.ResponsibleName}}{{.}}{{else}}–{{end}}</dd>
+<dt>{{.L.T "field.issuer"}}</dt><dd>{{with $doc.Issuer}}{{.}}{{else}}–{{end}}</dd>
+<dt>{{.L.T "field.issue"}}</dt><dd>{{.L.Date $doc.IssueDate}}</dd>
+<dt>{{.L.T "field.expiry"}}</dt><dd><strong>{{.L.Date $doc.ExpiryDate}}</strong></dd>
+<dt>{{.L.T "field.renewal"}}</dt><dd>{{.L.Months $doc.RenewalMonths}}{{if inherited $doc.OwnRenewalMonths}} <small class="muted">({{.L.T "document.from_category"}})</small>{{end}}</dd>
+<dt>{{.L.T "field.reference"}}</dt><dd class="wrap">{{if $d.ReferenceLink}}<a href="{{$doc.Reference}}" rel="noopener noreferrer nofollow" target="_blank">{{$doc.Reference}}</a>{{else}}{{with $doc.Reference}}{{.}}{{else}}–{{end}}{{end}}</dd>
+</dl>
+{{with $doc.Notes}}<h3>{{$.L.T "field.notes"}}</h3><p class="notes">{{.}}</p>{{end}}
+</section>
+
+<section>
+<h2>{{.L.T "document.reminders"}}</h2>
+<dl class="details">
+<dt>{{.L.T "field.reminders"}}</dt><dd>{{if $doc.ReminderDays}}{{.L.T "document.reminder_steps" (reminderDays $doc.ReminderDays)}}{{else}}{{.L.T "document.no_reminders"}}{{end}}{{if inherited $doc.OwnReminderDays}} <small class="muted">({{.L.T "document.from_category"}})</small>{{end}}</dd>
+<dt>{{.L.T "document.next_reminder"}}</dt><dd>{{if $d.NextReminder.IsZero}}–{{else}}{{.L.Date $d.NextReminder}}{{end}}</dd>
+<dt>{{.L.T "field.extra_recipients"}}</dt><dd class="wrap">{{with $doc.ExtraRecipients}}{{.}}{{else}}–{{end}}</dd>
+</dl>
+{{if $d.Deliveries}}
+<details>
+<summary>{{.L.T "document.delivery_log"}} ({{len $d.Deliveries}})</summary>
+<div class="overflow-auto">
+<table class="compact">
+<thead><tr><th>{{.L.T "delivery.step"}}</th><th>{{.L.T "delivery.recipient"}}</th><th>{{.L.T "delivery.status"}}</th><th>{{.L.T "delivery.time"}}</th></tr></thead>
+<tbody>
+{{range $d.Deliveries}}
+<tr><td>{{$.L.Step .Step}}<br><small class="muted">{{$.L.Date .ExpiryDate}}</small></td><td>{{.Recipient}}</td>
+<td>{{$.L.T (printf "delivery.%s" .Status)}}{{if gt .Attempts 1}} ({{.Attempts}}){{end}}{{with .LastError}}<br><small class="muted">{{.}}</small>{{end}}</td>
+<td>{{$.L.DateTime .UpdatedAt $.Loc}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+</details>
+{{end}}
+</section>
+</div>
+
+<section id="renewal">
+<h2>{{.L.T "renewal.title"}}</h2>
+{{if and (.CanEdit $doc) (not $doc.ExpiryDate.IsZero)}}
+<details{{if or $d.Renewal.Error (eq $st "expired") (eq $st "expiring")}} open{{end}}>
+<summary role="button" class="secondary outline">{{.L.T "renewal.record"}}</summary>
+<form method="post" action="/documents/{{$doc.ID}}/renew" class="renew-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{with $d.Renewal.Error}}<p class="flash flash-error" role="alert">{{$.L.T .}}</p>{{end}}
+<p class="muted">{{.L.T "renewal.help"}}</p>
+<div class="grid">
+<label>{{.L.T "renewal.renewed_on_label"}}<input type="date" name="renewed_on" value="{{$d.Renewal.RenewedOn}}" required></label>
+<label>{{.L.T "renewal.new_issue"}}<input type="date" name="issue_date" value="{{$d.Renewal.IssueDate}}"></label>
+<label>{{.L.T "renewal.new_expiry_label"}}<input type="date" name="expiry_date" value="{{$d.Renewal.Expiry}}" required></label>
+</div>
+<label>{{.L.T "renewal.note"}}<input type="text" name="note" value="{{$d.Renewal.Note}}" maxlength="500"></label>
+<button type="submit">{{.L.T "renewal.save"}}</button>
+</form>
+</details>
+{{else if $doc.ExpiryDate.IsZero}}
+<p class="muted">{{.L.T "renewal.needs_expiry"}}</p>
+{{end}}
+{{if $d.Renewals}}
+<div class="overflow-auto">
+<table class="compact">
+<thead><tr><th>{{.L.T "renewal.renewed_on_label"}}</th><th>{{.L.T "renewal.previous"}}</th><th>{{.L.T "renewal.new"}}</th><th>{{.L.T "renewal.note"}}</th><th>{{.L.T "renewal.by"}}</th></tr></thead>
+<tbody>
+{{range $d.Renewals}}
+<tr><td>{{$.L.Date .RenewedOn}}</td><td>{{$.L.Date .PreviousExpiryDate}}</td><td>{{$.L.Date .NewExpiryDate}}</td><td>{{with .Note}}{{.}}{{else}}–{{end}}</td><td>{{with .RenewedBy}}{{.}}{{else}}–{{end}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="muted">{{.L.T "renewal.none_yet"}}</p>
+{{end}}
+</section>
+{{end}}

@@ -1,0 +1,43 @@
+{{define "content"}}
+<div class="page-head">
+<h1>{{.L.T "nav.calendar"}}</h1>
+</div>
+<section id="calendar" aria-live="polite">
+{{template "calendar" .}}
+</section>
+{{end}}
+
+{{define "calendar"}}
+{{$d := .Data}}
+<div class="cal-head">
+<a href="/calendar?month={{$d.Prev}}" role="button" class="secondary outline" hx-get="/calendar?month={{$d.Prev}}" hx-target="#calendar" aria-label="{{.L.T "calendar.prev"}}">‹</a>
+<h2>{{.L.Month $d.Month}}</h2>
+<a href="/calendar?month={{$d.Next}}" role="button" class="secondary outline" hx-get="/calendar?month={{$d.Next}}" hx-target="#calendar" aria-label="{{.L.T "calendar.next"}}">›</a>
+<a href="/calendar?month={{$d.Current}}" class="cal-today" hx-get="/calendar?month={{$d.Current}}" hx-target="#calendar">{{.L.T "calendar.this_month"}}</a>
+</div>
+<table class="cal" aria-label="{{.L.Month $d.Month}}">
+<thead><tr>{{range $d.Weekdays}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
+<tbody>
+{{range $d.Weeks}}
+<tr>
+{{range .}}
+<td class="{{if not .InMonth}}other{{end}}{{if .Today}} today{{end}}">
+<span class="cal-day">{{.Date.Day}}</span>
+{{range .Docs}}{{$st := .Status $.Today}}<a href="/documents/{{.ID}}" class="cal-doc {{statusClass $st}}" title="{{.Title}}{{with .Owner}} · {{.}}{{end}}">{{.Title}}</a>{{end}}
+</td>
+{{end}}
+</tr>
+{{end}}
+</tbody>
+</table>
+<h3 class="agenda-title">{{.L.T "calendar.agenda" (.L.Month $d.Month)}}</h3>
+{{if $d.Agenda}}
+<ul class="agenda">
+{{range $d.Agenda}}{{$st := .Status $.Today}}
+<li><time datetime="{{.ExpiryDate}}">{{$.L.Date .ExpiryDate}}</time> <a href="/documents/{{.ID}}">{{.Title}}</a>{{with .Owner}} <span class="muted">· {{.}}</span>{{end}} {{template "badge" (badge $.L $st)}}</li>
+{{end}}
+</ul>
+{{else}}
+<p class="muted">{{.L.T "calendar.none"}}</p>
+{{end}}
+{{end}}

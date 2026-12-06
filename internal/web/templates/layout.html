@@ -1,0 +1,49 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="{{.L.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"historyCacheSize":0,"selfRequestsOnly":true}'>
+{{if .CSRF}}<meta name="csrf-token" content="{{.CSRF}}">{{end}}
+<title>{{if .Title}}{{.Title}} · {{end}}{{.L.T "app.name"}}</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/vendor/pico-2.1.1.min.css">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">{{.L.T "nav.skip"}}</a>
+<header class="site">
+<nav class="container">
+<ul>
+<li><a href="/" class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><span><strong>{{.L.T "app.name"}}</strong>{{with .OrgName}}<small>{{.}}</small>{{end}}</span></a></li>
+</ul>
+{{if .SignedIn}}
+<ul class="menu">
+<li><a href="/"{{if eq .Nav "dashboard"}} aria-current="page"{{end}}>{{.L.T "nav.dashboard"}}</a></li>
+<li><a href="/documents"{{if eq .Nav "documents"}} aria-current="page"{{end}}>{{.L.T "nav.documents"}}</a></li>
+<li><a href="/calendar"{{if eq .Nav "calendar"}} aria-current="page"{{end}}>{{.L.T "nav.calendar"}}</a></li>
+<li><a href="/categories"{{if eq .Nav "categories"}} aria-current="page"{{end}}>{{.L.T "nav.categories"}}</a></li>
+{{if .CanManageUsers}}
+<li><a href="/users"{{if eq .Nav "users"}} aria-current="page"{{end}}>{{.L.T "nav.users"}}</a></li>
+<li><a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{.L.T "nav.settings"}}</a></li>
+{{end}}
+<li><a href="/account"{{if eq .Nav "account"}} aria-current="page"{{end}} title="{{.User.Email}}">{{.User.Name}}</a></li>
+<li><form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="link">{{.L.T "nav.signout"}}</button></form></li>
+</ul>
+{{end}}
+</nav>
+</header>
+<main class="container" id="main">
+{{with .Notice}}<p class="flash flash-ok" role="status">{{.}}</p>{{end}}
+{{with .Error}}<p class="flash flash-error" role="alert">{{.}}</p>{{end}}
+{{template "content" .}}
+</main>
+<footer class="container site-footer">
+<small>{{.L.T "app.name"}} {{.Version}} · {{.L.T "footer.note"}}</small>
+</footer>
+</body>
+</html>
+{{end}}

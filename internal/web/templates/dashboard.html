@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head">
+<h1>{{.L.T "nav.dashboard"}}</h1>
+{{if .CanCreate}}<a href="/documents/new" role="button">{{.L.T "document.new"}}</a>{{end}}
+</div>
+
+{{if eq $d.Total 0}}
+<article class="empty">
+<h2>{{.L.T "dashboard.empty.title"}}</h2>
+<p>{{.L.T "dashboard.empty.text"}}</p>
+{{if .CanCreate}}<p><a href="/documents/new" role="button">{{.L.T "document.new"}}</a> <a href="/categories" role="button" class="secondary outline">{{.L.T "nav.categories"}}</a></p>{{end}}
+</article>
+{{else}}
+<section class="stats" aria-label="{{.L.T "dashboard.summary"}}">
+<a class="stat status-expired" href="/documents?status=expired"><span class="stat-value">{{index $d.Counts "expired"}}</span><span class="stat-label">{{.L.T "status.expired"}}</span></a>
+<a class="stat status-expiring" href="/documents?status=expiring"><span class="stat-value">{{index $d.Counts "expiring"}}</span><span class="stat-label">{{.L.T "status.expiring"}}</span></a>
+<a class="stat status-valid" href="/documents?status=valid"><span class="stat-value">{{index $d.Counts "valid"}}</span><span class="stat-label">{{.L.T "status.valid"}}</span></a>
+<a class="stat status-no-expiry" href="/documents?status=no_expiry"><span class="stat-value">{{index $d.Counts "no_expiry"}}</span><span class="stat-label">{{.L.T "status.no_expiry"}}</span></a>
+</section>
+<p class="muted">{{.L.T "dashboard.upcoming" $d.Upcoming}} · <a href="/calendar">{{.L.T "dashboard.open_calendar"}}</a></p>
+{{end}}
+
+{{if and (not $d.Reminders) .CanManageUsers}}
+<p class="flash flash-info">{{.L.T "dashboard.no_email"}} <a href="/settings">{{.L.T "nav.settings"}}</a></p>
+{{end}}
+
+{{if $d.Total}}
+<section>
+<h2>{{.L.T "dashboard.attention"}}</h2>
+{{if $d.Attention}}
+{{template "doc-table" (docs . $d.Attention)}}
+{{else}}
+<p class="all-clear">{{.L.T "dashboard.all_clear"}}</p>
+{{end}}
+</section>
+{{end}}
+
+{{if $d.Renewals}}
+<section>
+<h2>{{.L.T "dashboard.recent_renewals"}}</h2>
+<ul class="timeline">
+{{range $d.Renewals}}
+<li><a href="/documents/{{.DocumentID}}">{{index $d.Titles .DocumentID}}</a> · {{$.L.T "renewal.renewed_on" ($.L.Date .RenewedOn)}} · {{$.L.T "renewal.new_expiry" ($.L.Date .NewExpiryDate)}}{{with .RenewedBy}} · <span class="muted">{{.}}</span>{{end}}</li>
+{{end}}
+</ul>
+</section>
+{{end}}
+{{end}}

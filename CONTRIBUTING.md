@@ -1,0 +1,56 @@
+# Contributing
+
+Thank you for helping to improve Document Expiry Tracker. Bug reports, translations, documentation and code are all
+welcome.
+
+## Reporting issues
+
+- Search the existing issues first.
+- For bugs, describe what you did, what you expected and what happened, and include the version, how you run the
+  tracker (Docker, release binary or source) and the browser. For reminder problems, include the time zone (`TZ`),
+  the expiry date, the reminder days and the date when you expected the email.
+- Never include real people's information or real document numbers in issues or screenshots; use made-up data.
+- Report security problems privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+
+## Development setup
+
+Requirements: [Go 1.27](https://go.dev/dl/). Docker is optional (for the image).
+
+```bash
+ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=local-dev-password DEMO_DATA=true go run ./cmd/document-expiry-tracker
+```
+
+Open http://127.0.0.1:8080. Delete the `data` folder to start over. To try reminders without a real mail server,
+run a local test SMTP server (for example Mailpit) and set `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`,
+`SMTP_SECURITY=none` and `SMTP_FROM=tracker@example.com`.
+
+## Before you open a pull request
+
+```bash
+gofmt -l .                          # prints nothing
+go vet ./...
+go test -race ./...
+go run ./scripts/checklicenses      # after dependency changes: go run ./scripts/checklicenses -write
+```
+
+## Guidelines
+
+- **Rules belong in `internal/domain`** (statuses, reminder steps, renewal dates) and need tests there. Dates are
+  calendar dates in the server's time zone; use `domain.Date`, not `time.Time`, for them.
+- **Authorization** is checked in the handlers with `internal/auth`, and confidential documents are filtered in the
+  store queries. Add a test to `internal/web/web_test.go` for every new action and role.
+- **Reminders must never be sent twice**: claim a delivery in the store before sending.
+- **Texts:** add every new text to both maps in `internal/i18n/messages.go`. Tests check that the keys and
+  placeholders match and that every key used in the code and templates exists.
+- **No inline styles or scripts:** the Content Security Policy blocks them. Use classes in
+  `internal/web/static/app.css` and `app.js`. Pages must keep working without JavaScript.
+- **Privacy:** do not log document details or add external services, fonts or analytics.
+- **Dependencies:** only permissively licensed modules (see [docs/dependency-licenses.md](docs/dependency-licenses.md));
+  `scripts/checklicenses` runs in CI and keeps `THIRD_PARTY_LICENSES.txt` up to date.
+- **Database changes:** add a new numbered file to `internal/store/migrations`; never edit a released migration.
+- Update [CHANGELOG.md](CHANGELOG.md) under *Unreleased*.
+
+## Releases
+
+Maintainers release by updating `VERSION`, `CHANGELOG.md` and `.github/release-notes-vX.Y.Z.md`, merging, and pushing
+an annotated tag `vX.Y.Z` on `main`. The release workflow builds the binaries, `SHA256SUMS` and the GitHub release.

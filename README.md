@@ -1,3 +1,329 @@
 # Document Expiry Tracker
 
-Work in progress. See the open pull request for the first version.
+[![CI](https://github.com/JSP-IT/document-expiry-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JSP-IT/document-expiry-tracker/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/JSP-IT/document-expiry-tracker)](https://github.com/JSP-IT/document-expiry-tracker/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Go 1.27](https://img.shields.io/badge/Go-1.27-00add8)
+![htmx](https://img.shields.io/badge/htmx-2-3d72d7)
+![SQLite](https://img.shields.io/badge/SQLite-embedded-003b57)
+
+A self-hosted tracker for **documents that expire**: employee qualifications and cards, safety training,
+equipment inspections, business permits, insurance certificates and professional certifications. It shows what
+has **expired** or is **expiring soon**, sends **email reminders** before the expiry date, keeps a **renewal
+history**, and exports **CSV and PDF status reports**. Finnish and English.
+
+One small binary or Docker image with an embedded SQLite database. No external services, fonts, scripts or
+telemetry; email reminders use your own SMTP server.
+
+![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
+
+> **Status: v0.1.0.** First release. See the [changelog](CHANGELOG.md).
+
+> **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
+> documents themselves, and its reports do not prove that legal or contractual requirements are met.
+
+## Contents
+
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Quick start](#quick-start)
+- [Practical examples](#practical-examples)
+- [How statuses and reminders work](#how-statuses-and-reminders-work)
+- [Renewals](#renewals)
+- [Roles and confidential documents](#roles-and-confidential-documents)
+- [Email (SMTP)](#email-smtp)
+- [Configuration](#configuration)
+- [Backup and restore](#backup-and-restore)
+- [Security](#security)
+- [Privacy](#privacy)
+- [Architecture](#architecture)
+- [Development](#development)
+- [License](#license)
+
+## Features
+
+- **Documents** with a category, number or identifier, whom or what they concern (a person, a machine, a site or
+  the company), a responsible person, issuer, issue and expiry dates, where the original is kept (a link or a
+  description), notes and extra reminder recipients. Documents without an expiry date are tracked too.
+- **Statuses** at a glance: expired, expiring soon, valid and no expiry date, with days left on every list.
+- **Categories** with default reminder days (for example 90, 30 and 7 days before expiry) and a default renewal
+  period. A document can have its own reminders and renewal period. Six example categories are created on first
+  start.
+- **Email reminders**: each reminder step is sent once to each recipient, plus one notice after the expiry date.
+  One recipient gets one digest email, even with many documents due. Failed emails are retried.
+- **Renewals**: record a renewal with suggested new dates; the old dates go to the document's history.
+- **Calendar**: a month view of expiry dates (Monday first) and a list of the month's expiries.
+- **Search and filters** by text, category, responsible person, status and archived documents. Filters stay in the
+  address, so a filtered list can be bookmarked.
+- **Reports**: CSV (opens correctly in Excel with Finnish or English settings) and a PDF status report grouped by
+  status, both for the current filter.
+- **Roles**: administrators, editors and viewers. **Confidential documents** are visible only to administrators and
+  the responsible person, and reminder emails do not name them.
+- **Archive** documents that are no longer needed: they stop sending reminders but keep their history.
+- **Finnish and English** user interface, emails and reports; each user chooses their language.
+- Works **without JavaScript**; htmx makes the filters and the calendar faster where JavaScript is on. Works on
+  phones; light and dark mode follow the device.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Document list with filters](docs/screenshots/documents.png) | ![Calendar](docs/screenshots/calendar.png) |
+| Documents with search and filters, and CSV and PDF downloads. | Month calendar of expiry dates. |
+| ![A document with its reminders, renewal form and history](docs/screenshots/document.png) | ![Editing a document](docs/screenshots/document-form.png) |
+| A document: details, reminders, renewal and history. | The document editor. |
+| ![Finnish overview](docs/screenshots/dashboard-fi.png) | ![Dark mode](docs/screenshots/dashboard-dark.png) |
+| The overview in Finnish. | Dark mode. |
+| ![Categories](docs/screenshots/categories.png) | ![Phone](docs/screenshots/mobile.png) |
+| Categories with default reminders and renewal periods. | On a phone. |
+
+## Quick start
+
+### Docker (recommended)
+
+```bash
+git clone https://github.com/JSP-IT/document-expiry-tracker.git
+cd document-expiry-tracker
+# Edit ADMIN_EMAIL and ADMIN_PASSWORD in compose.yaml first.
+docker compose up -d
+```
+
+Open http://localhost:8080 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The first start creates the
+administrator and the six example categories in the language of `DEFAULT_LANGUAGE`. After that the password
+setting is ignored; remove it from `compose.yaml` (or use `ADMIN_PASSWORD_FILE` with a Docker secret).
+
+The database is in the `tracker-data` volume (`/data/tracker.db` in the container). The image runs as a non-root
+user, has no shell and reports its health to Docker.
+
+### Demo data
+
+Start with `DEMO_DATA=true` to add made-up people and 14 example documents in all states, with renewal history.
+Demo data is added only to a database without documents. The demo people (`maria@example.com`,
+`tom@example.com`, `vera@example.com`) cannot sign in until an administrator sets a password for them.
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -e ADMIN_EMAIL=admin@example.com -e ADMIN_PASSWORD=try-it-out-2026 \
+  -e DEMO_DATA=true -e DEFAULT_LANGUAGE=fi document-expiry-tracker:local
+```
+
+### From a release
+
+Download the archive for your system from the [releases](https://github.com/JSP-IT/document-expiry-tracker/releases)
+(Linux x64 and Arm64, Windows x64, macOS Apple silicon), check it against `SHA256SUMS`, unpack it and run:
+
+```bash
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a long password' ./document-expiry-tracker
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:ADMIN_EMAIL = "you@example.com"; $env:ADMIN_PASSWORD = "a long password"; .\document-expiry-tracker.exe
+```
+
+It listens on http://127.0.0.1:8080 and keeps its database in `data/tracker.db` next to where you start it. The
+binaries have no dependencies.
+
+### From source
+
+Requires [Go 1.27](https://go.dev/dl/).
+
+```bash
+ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=local-dev-password DEMO_DATA=true go run ./cmd/document-expiry-tracker
+```
+
+### Commands
+
+| Command | |
+| --- | --- |
+| `document-expiry-tracker` or `serve` | Run the web server. |
+| `document-expiry-tracker backup FILE` | Write a consistent copy of the database to `FILE` while the server runs. |
+| `document-expiry-tracker demo` | Add the demo data to an empty database. |
+| `document-expiry-tracker healthcheck` | Exit 0 if the local server answers (used by the Docker health check). |
+| `document-expiry-tracker version` | Print the version. |
+
+## Practical examples
+
+**Safety cards of the staff.** In *Workplace safety* (reminders 60, 30 and 7 days before, renewed every 5 years),
+add a *Hot work card* for each person: *Concerns* is the person, the responsible person is their supervisor,
+*Number* is the card number and *Where the document is kept* is "HR binder 3" or a link to the scanned copy. The
+supervisor gets an email 60, 30 and 7 days before each card expires, and one more after it has expired if nothing
+was done. When the person has passed the course again, open the card, choose *Record a renewal*: the new expiry
+date is suggested five years ahead, and the old dates move to the history.
+
+**Periodic inspections.** In *Equipment inspections* (reminders 30, 7 and 0 days before, every 12 months), add
+*Forklift 2 periodic inspection* with the inspection company as the issuer. Put the service partner's address in
+*Other reminder recipients* so that they can book the inspection. The calendar shows which machines are due each
+month.
+
+**Insurance certificates for customers.** Customers often ask for a valid liability insurance certificate. In
+*Insurance certificates*, track the certificate and download the PDF report of the category to send with a tender,
+or check the list filtered to *Expiring soon* every month.
+
+**Sensitive documents.** A security clearance or a medical certificate can be marked *confidential*: only the
+responsible person and the administrators see it, and the reminder emails say "a confidential document" instead of
+its name.
+
+## How statuses and reminders work
+
+All dates are calendar dates in the server's time zone (`TZ`).
+
+| Status | When |
+| --- | --- |
+| **Valid** | The expiry date is further away than the document's largest reminder day (30 days without reminders). A document is valid through its expiry date. |
+| **Expiring soon** | The expiry date is at most the largest reminder day away: with reminders 90, 30 and 7, from 90 days before the expiry date. Without reminders, from 30 days before. |
+| **Expired** | The expiry date has passed. |
+| **No expiry date** | The document does not expire. |
+
+Archived documents have no status, are not counted on the overview and get no reminders.
+
+**Reminder days** are days before the expiry date, at most 8 of them between 0 and 730 (0 is the expiry day).
+Every `REMINDER_INTERVAL_MINUTES` (default 60) the tracker checks each document:
+
+- The most urgent reminder whose day has come is due. With reminders 90, 30 and 7 and the expiry 20 days away,
+  the 30-day reminder is due. If the server was off on a reminder's day, the reminder is sent when it is back.
+- After the expiry date, one more reminder ("after expiry") is sent within 30 days.
+- Each reminder goes **once** to each recipient for each expiry date, however often the check runs; the delivery
+  log in the database makes sure of it, also across restarts. A renewal gives a new expiry date, so the reminders
+  start over.
+- Recipients are the responsible person (if their account is active) and the document's other recipients. A
+  document with neither goes to the administrators.
+- One recipient gets one email with all their due documents, in their own language (other recipients in
+  `DEFAULT_LANGUAGE`).
+- A failed email is retried after an hour, up to 5 times. Each document's page shows the delivery log.
+- *Settings → Send due reminders now* runs the check at once.
+
+## Renewals
+
+*Record a renewal* on a document suggests the new dates from its renewal period:
+
+- renewed **before or on** the expiry date: the new expiry date is the old one plus the period, so renewing early
+  loses no time;
+- renewed **after** the expiry date (or without one): the renewal date plus the period.
+
+You can change the suggested dates. The new expiry date must be after the old one, and the renewal date cannot be
+in the future. The old dates, the note and who recorded it are kept in the history. A renewal also brings an
+archived document back.
+
+## Roles and confidential documents
+
+| | Viewer | Editor | Administrator |
+| --- | --- | --- | --- |
+| See documents, calendar and categories; download reports | ✓ | ✓ | ✓ |
+| Add, edit, renew and archive documents | | ✓ | ✓ |
+| Manage categories | | ✓ | ✓ |
+| Delete documents | | | ✓ |
+| Manage users and settings | | | ✓ |
+
+A **confidential** document is visible only to the administrators and its responsible person: it is left out of
+other users' lists, calendar, overview and reports, and its page answers "not found" to them. An editor can make a
+document confidential only when they are its responsible person, so that they do not lose sight of it themselves.
+
+## Email (SMTP)
+
+Reminders are off until `SMTP_HOST` is set. Use an account or relay of your own mail service.
+
+```bash
+# Port 587 with STARTTLS (the default; the tracker refuses to send if the server does not offer STARTTLS)
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURITY=starttls
+SMTP_USERNAME=tracker@example.com
+SMTP_PASSWORD_FILE=/run/secrets/smtp_password
+SMTP_FROM="Document Expiry Tracker <tracker@example.com>"
+BASE_URL=https://tracker.example.com   # adds a link to each document in the emails
+```
+
+Use `SMTP_SECURITY=tls` for port 465. `SMTP_SECURITY=none` is only for a relay on the same host or a trusted
+network, and is refused together with a user name so that the password is never sent unencrypted. *Settings →
+Send a test email to me* checks the configuration.
+
+## Configuration
+
+All settings are environment variables. A value can also be read from a file with `ADMIN_PASSWORD_FILE` and
+`SMTP_PASSWORD_FILE`.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | – | The first administrator, created when the database has no users. Password at least 10 characters. |
+| `ADMIN_NAME` | `Administrator` | Name of the first administrator. |
+| `DEFAULT_LANGUAGE` | `en` | `en` or `fi`: the first administrator, the example categories, the sign-in page (when the browser does not ask for a supported language) and emails to other recipients. |
+| `TZ` | system | Time zone for dates, for example `Europe/Helsinki`. |
+| `HOST`, `PORT` | `127.0.0.1`, `8080` | Listening address. The Docker image uses `0.0.0.0`. |
+| `DATABASE_PATH` | `data/tracker.db` | SQLite database file. The Docker image uses `/data/tracker.db`. |
+| `BASE_URL` | – | Public address, for links in emails. An `https://` address turns on secure cookies. |
+| `COOKIE_SECURE` | from `BASE_URL` | `true` sends the session cookie only over HTTPS (with the `__Host-` prefix) and adds HSTS. |
+| `TRUST_PROXY` | `false` | `true` behind a reverse proxy: the client address for sign-in throttling is read from `X-Forwarded-For`. |
+| `SESSION_IDLE_HOURS` | `8` | Sign out after this long without activity. |
+| `SESSION_MAX_DAYS` | `7` | Sign out after this long in any case. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | –, `587`, `starttls` | See [Email](#email-smtp). |
+| `REMINDER_INTERVAL_MINUTES` | `60` | How often reminders are checked (5–1440). |
+| `DEMO_DATA` | `false` | Add the demo data to an empty database. Never in production. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+
+Behind a reverse proxy, pass the original `Host` header (for example `proxy_set_header Host $host;` in nginx): the
+tracker refuses form posts whose `Origin` does not match it.
+
+## Backup and restore
+
+The `backup` command writes a consistent copy while the tracker runs:
+
+```bash
+docker compose exec tracker document-expiry-tracker backup /data/backup-2026-12-06.db
+docker compose cp tracker:/data/backup-2026-12-06.db .
+```
+
+Without Docker: `./document-expiry-tracker backup backups/tracker-2026-12-06.db`. Back up regularly and keep copies
+elsewhere. To restore, stop the tracker, replace `tracker.db` with the backup (and remove any `tracker.db-wal` and
+`tracker.db-shm` files next to it), and start it again. Newer versions update the database automatically on start;
+take a backup before upgrading.
+
+## Security
+
+- Passwords are hashed with Argon2id. Five failed sign-ins from one address or for one account block sign-in for 15
+  minutes; unknown addresses take as long to check as known ones.
+- Sessions are random tokens stored only as hashes, in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and
+  `__Host-` with HTTPS), with idle and absolute time limits. Changing a password signs out the other sessions.
+- Every form and htmx request carries a CSRF token, and posts from other origins are refused.
+- Strict Content Security Policy without inline scripts or styles, `X-Frame-Options: DENY`, `nosniff`,
+  `Referrer-Policy: same-origin`, no caching of pages.
+- Authorization is checked on the server for every action; confidential documents are filtered in the database
+  queries.
+- Links in documents must be `http` or `https` (no `javascript:`, `data:`, `file:` or credentials) and open with
+  `noopener noreferrer`; other references are shown as text.
+- CSV exports neutralise spreadsheet formulas. Email subjects cannot inject headers.
+
+See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+## Privacy
+
+The tracker stores names, email addresses and whatever you write about the documents, all in your own database. It
+does not store the documents themselves. Logs contain no document details. Nothing is sent anywhere except the
+reminder emails, to the recipients you set. Use the confidential flag for documents that reveal personal matters,
+and delete documents and users you no longer need.
+
+## Architecture
+
+- Go standard library HTTP server with server-rendered `html/template` pages; [htmx](https://htmx.org/) 2 and
+  [Pico CSS](https://picocss.com/) 2 are vendored and embedded in the binary.
+- SQLite through [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (pure Go, no cgo), with migrations run on
+  start, WAL mode and foreign keys.
+- PDF reports with [go-pdf/fpdf](https://codeberg.org/go-pdf/fpdf); Argon2id from `golang.org/x/crypto`.
+- `internal/domain` has the date, status, reminder and renewal rules; `internal/store` the database;
+  `internal/reminders` the scheduler and SMTP; `internal/web` the pages; `internal/export` the reports.
+
+## Development
+
+```bash
+go test -race ./...                  # unit and HTTP tests
+go vet ./... && gofmt -l .
+go run ./scripts/checklicenses       # dependency licences and THIRD_PARTY_LICENSES.txt
+docker build -t document-expiry-tracker:local .
+```
+
+`scripts/screenshots.mjs` takes the screenshots from two demo containers. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). Third-party licences are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) and
+[docs/dependency-licenses.md](docs/dependency-licenses.md).

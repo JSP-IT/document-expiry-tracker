@@ -19,6 +19,7 @@
 <select name="role"{{if err $e "role"}} aria-invalid="true"{{end}}>
 {{range $f.Roles}}<option value="{{.}}"{{if eq (printf "%s" .) $f.Role}} selected{{end}}>{{$.L.Role (printf "%s" .)}}</option>{{end}}
 </select>
+{{if and $f.SSOUser .Auth.SSO}}<small>{{.L.T "user.role_sso_help"}}</small>{{end}}
 {{template "field-error" (.L.T (err $e "role"))}}
 </label>
 <label>{{.L.T "field.language"}}
@@ -42,7 +43,7 @@
 <a href="/users" role="button" class="secondary outline">{{.L.T "common.cancel"}}</a>
 </div>
 </form>
-{{if $f.ID}}
+{{if and $f.ID .Auth.LocalLogin}}
 <hr>
 <h2>{{.L.T "user.set_password"}}</h2>
 <form method="post" action="/users/{{$f.ID}}/password" class="narrow-form" novalidate>

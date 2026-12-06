@@ -17,7 +17,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.1.0.** First release. See the [changelog](CHANGELOG.md).
+> **Status: v0.2.0.** Adds single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -31,6 +31,7 @@ telemetry; email reminders use your own SMTP server.
 - [How statuses and reminders work](#how-statuses-and-reminders-work)
 - [Renewals](#renewals)
 - [Roles and confidential documents](#roles-and-confidential-documents)
+- [Single sign-on and JSP Business Suite](#single-sign-on-and-jsp-business-suite)
 - [Email (SMTP)](#email-smtp)
 - [Configuration](#configuration)
 - [Backup and restore](#backup-and-restore)
@@ -94,6 +95,9 @@ setting is ignored; remove it from `compose.yaml` (or use `ADMIN_PASSWORD_FILE` 
 
 The database is in the `tracker-data` volume (`/data/tracker.db` in the container). The image runs as a non-root
 user, has no shell and reports its health to Docker.
+
+Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.2.0`, or `0.2` for the latest 0.2 release).
 
 ### Demo data
 
@@ -219,6 +223,35 @@ A **confidential** document is visible only to the administrators and its respon
 other users' lists, calendar, overview and reports, and its page answers "not found" to them. An editor can make a
 document confidential only when they are its responsible person, so that they do not lose sight of it themselves.
 
+## Single sign-on and JSP Business Suite
+
+The tracker can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any
+other standard provider. In [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
+you: one sign-in for all the suite's apps, and the suite dashboard shows the tracker's numbers.
+
+Register the tracker at the provider as a confidential client with:
+
+- redirect URI `BASE_URL/auth/oidc/callback`, post-logout redirect URI `BASE_URL/`;
+- PKCE (`S256`) and the scopes `openid profile email`;
+- the person's roles for the client in the claim `resource_access.<client id>.roles` (Keycloak's client roles):
+  `viewer`, `editor` or `admin`. With several roles the most privileged one counts.
+
+Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (see
+[Configuration](#configuration)). The sign-in page gets a single sign-on button.
+
+- **People and roles.** At each sign-in the tracker finds the person's user by the provider's subject, or links an
+  existing user with the same email address if the provider has verified it, or creates a new user. The name, email
+  address and role come from the provider at every sign-in. A person without any of the three roles gets no access.
+  A user deactivated in the tracker stays out.
+- **Single sign-on only.** With `AUTH_LOCAL_LOGIN=false` there is no password sign-in: people, passwords and
+  roles are managed at the provider, and the tracker needs no `ADMIN_EMAIL` or `ADMIN_PASSWORD`. The first person
+  with the `admin` role administers the tracker.
+- **Signing out** also ends the session at the provider.
+- **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the numbers of expired documents,
+  documents expiring soon, documents that need the person's attention and all documents, counted with the
+  person's own permissions. It accepts only the provider's access tokens whose audience includes the tracker's
+  client. See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
+
 ## Email (SMTP)
 
 Reminders are off until `SMTP_HOST` is set. Use an account or relay of your own mail service.
@@ -260,6 +293,12 @@ All settings are environment variables. A value can also be read from a file wit
 | `REMINDER_INTERVAL_MINUTES` | `60` | How often reminders are checked (5–1440). |
 | `DEMO_DATA` | `false` | Add the demo data to an empty database. Never in production. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `BASE_URL`. See [Single sign-on](#single-sign-on-and-jsp-business-suite). |
+| `OIDC_CLIENT_ID` | `document-expiry-tracker` | The tracker's client id at the provider. |
+| `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`). |
+| `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP Business Suite`. |
+| `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in and user and password management when single sign-on is on. |
+| `SUITE_URL` | – | Address of the JSP Business Suite dashboard, linked from the header. |
 
 Behind a reverse proxy, pass the original `Host` header (for example `proxy_set_header Host $host;` in nginx): the
 tracker refuses form posts whose `Origin` does not match it.
@@ -280,6 +319,9 @@ take a backup before upgrading.
 
 ## Security
 
+- Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
+  signature, issuer, audience, expiry and nonce. The summary endpoint accepts only signed access tokens for the
+  tracker's client.
 - Passwords are hashed with Argon2id. Five failed sign-ins from one address or for one account block sign-in for 15
   minutes; unknown addresses take as long to check as known ones.
 - Sessions are random tokens stored only as hashes, in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and

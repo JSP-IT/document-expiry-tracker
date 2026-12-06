@@ -13,6 +13,7 @@
 <button type="submit">{{.L.T "common.save"}}</button>
 </form>
 </section>
+{{if and .Auth.LocalLogin .User.HasPassword}}
 <section>
 <h2>{{.L.T "account.change_password"}}</h2>
 <form method="post" action="/account/password" novalidate>
@@ -24,5 +25,11 @@
 <button type="submit">{{.L.T "account.change_password"}}</button>
 </form>
 </section>
+{{else if .User.SingleSignOn}}
+<section>
+<h2>{{.L.T "account.sign_in"}}</h2>
+<p>{{.L.T "account.sso_note"}}</p>
+</section>
+{{end}}
 </div>
 {{end}}

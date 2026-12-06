@@ -36,7 +36,10 @@ type env struct {
 	expired int64 // a document that has expired
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, nil) }
+
+// newEnvWith is newEnv with a change to the server configuration.
+func newEnvWith(t *testing.T, configure func(*Config)) *env {
 	t.Helper()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -80,8 +83,11 @@ func newEnv(t *testing.T) *env {
 	if e.secret == 0 || e.expired == 0 {
 		t.Fatal("demo data lacks a confidential or an expired document")
 	}
-	srv, err := New(Config{Location: time.UTC, DefaultLang: "en", Version: "test"}, st, nil, nil,
-		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	cfg := Config{Location: time.UTC, DefaultLang: "en", Version: "test"}
+	if configure != nil {
+		configure(&cfg)
+	}
+	srv, err := New(cfg, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

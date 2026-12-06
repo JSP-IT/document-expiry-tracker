@@ -23,6 +23,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
 	"github.com/JSP-IT/document-expiry-tracker/internal/reminders"
+	"github.com/JSP-IT/document-expiry-tracker/internal/sso"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
 	"github.com/JSP-IT/document-expiry-tracker/internal/web"
 )
@@ -98,6 +99,10 @@ type config struct {
 	AdminName     string
 	SMTP          reminders.SMTPConfig
 	ReminderEvery time.Duration
+	SSO           sso.Config // single sign-on; on when SSO.Issuer is set
+	SSOName       string
+	LocalLogin    bool
+	SuiteURL      string
 	LogLevel      slog.Level
 	DemoData      bool
 }
@@ -174,6 +179,33 @@ func loadConfig(getenv func(string) string) (config, error) {
 	}
 	c.ReminderEvery = time.Duration(number("REMINDER_INTERVAL_MINUTES", 60, 5, 24*60)) * time.Minute
 
+	// Single sign-on (JSP Business Suite integration contract 1).
+	c.SSO.Issuer = strings.TrimRight(get("OIDC_ISSUER", ""), "/")
+	c.SSO.ClientID = get("OIDC_CLIENT_ID", "document-expiry-tracker")
+	c.SSOName = get("OIDC_PROVIDER_NAME", "")
+	c.LocalLogin = boolean("AUTH_LOCAL_LOGIN", true)
+	c.SuiteURL = strings.TrimRight(get("SUITE_URL", ""), "/")
+	if c.SSO.ClientSecret, err = secret("OIDC_CLIENT_SECRET"); err != nil {
+		errs = append(errs, err)
+	}
+	if c.SSO.Issuer != "" {
+		if !strings.HasPrefix(c.SSO.Issuer, "https://") && !strings.HasPrefix(c.SSO.Issuer, "http://") {
+			errs = append(errs, errors.New("OIDC_ISSUER must start with https:// or http://"))
+		}
+		if c.BaseURL == "" {
+			errs = append(errs, errors.New("BASE_URL is required with OIDC_ISSUER: the sign-in redirect address is built from it"))
+		}
+		if c.SSO.ClientSecret == "" {
+			errs = append(errs, errors.New("OIDC_CLIENT_SECRET (or OIDC_CLIENT_SECRET_FILE) is required with OIDC_ISSUER"))
+		}
+		c.SSO.RedirectURL = c.BaseURL + "/auth/oidc/callback"
+	} else if !c.LocalLogin {
+		errs = append(errs, errors.New("AUTH_LOCAL_LOGIN=false needs single sign-on: set OIDC_ISSUER"))
+	}
+	if c.SuiteURL != "" && !strings.HasPrefix(c.SuiteURL, "https://") && !strings.HasPrefix(c.SuiteURL, "http://") {
+		errs = append(errs, errors.New("SUITE_URL must start with https:// or http://"))
+	}
+
 	c.SMTP = reminders.SMTPConfig{
 		Host:     get("SMTP_HOST", ""),
 		Port:     number("SMTP_PORT", 587, 1, 65535),
@@ -218,6 +250,11 @@ func bootstrap(ctx context.Context, cfg config, st *store.Store, log *slog.Logge
 	n, err := st.CountUsers(ctx)
 	if err != nil {
 		return err
+	}
+	if n == 0 && cfg.SSO.Issuer != "" && !cfg.LocalLogin {
+		// People come from single sign-on; the first one with the admin role administers the tracker.
+		log.Info("no users yet: they are created at their first single sign-on")
+		return demo.SeedCategories(ctx, st, cfg.DefaultLang)
 	}
 	if n == 0 {
 		if cfg.AdminEmail == "" || cfg.AdminPassword == "" {
@@ -290,8 +327,14 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	}
 	go cleanSessions(ctx, st, cfg, log)
 
+	var ssoClient *sso.Client
+	if cfg.SSO.Issuer != "" {
+		ssoClient = sso.New(cfg.SSO, nil)
+		log.Info("single sign-on on", "issuer", cfg.SSO.Issuer, "client", cfg.SSO.ClientID, "password sign-in", cfg.LocalLogin)
+	}
 	srv, err := web.New(web.Config{CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy, SessionIdle: cfg.SessionIdle,
-		SessionMax: cfg.SessionMax, Location: time.Local, DefaultLang: cfg.DefaultLang, BaseURL: cfg.BaseURL, Version: version},
+		SessionMax: cfg.SessionMax, Location: time.Local, DefaultLang: cfg.DefaultLang, BaseURL: cfg.BaseURL, Version: version,
+		SSO: ssoClient, NoLocalLogin: !cfg.LocalLogin, SSOProviderName: cfg.SSOName, SuiteURL: cfg.SuiteURL},
 		st, mailer, scheduler, log)
 	if err != nil {
 		return err

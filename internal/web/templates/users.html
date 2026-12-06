@@ -2,7 +2,7 @@
 {{$d := .Data}}
 <div class="page-head">
 <h1>{{.L.T "nav.users"}}</h1>
-<a href="/users/new" role="button">{{.L.T "user.new"}}</a>
+{{if .Auth.LocalLogin}}<a href="/users/new" role="button">{{.L.T "user.new"}}</a>{{else}}<p class="muted">{{.L.T "user.sso_managed"}}</p>{{end}}
 </div>
 <p class="muted">{{.L.T "user.roles_help"}}</p>
 <div class="overflow-auto">

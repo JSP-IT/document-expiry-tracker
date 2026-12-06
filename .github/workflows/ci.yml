@@ -98,3 +98,7 @@ jobs:
           curl -s -c jar2 -o /dev/null -d "email=admin@example.com&password=ci-admin-password" http://127.0.0.1:8080/login
           curl -s -b jar2 http://127.0.0.1:8080/documents | grep -q "Forklift 2 periodic inspection"
           docker exec det /usr/local/bin/document-expiry-tracker version | grep -qx "$(cat VERSION)"
+      - name: Build the arm64 image as the release does
+        run: |
+          docker buildx create --name ci --use
+          docker buildx build --platform linux/arm64 --build-arg VERSION="$(cat VERSION)" .

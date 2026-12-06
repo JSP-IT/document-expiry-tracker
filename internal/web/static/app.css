@@ -482,3 +482,8 @@ table.cal td.today .cal-day {
     display: none;
   }
 }
+
+/* Single sign-on */
+a.sso[role="button"] { width: 100%; }
+.or { text-align: center; margin-block: 1rem; }
+.suite-link { font-size: 0.9rem; white-space: nowrap; }

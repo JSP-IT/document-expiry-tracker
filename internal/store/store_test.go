@@ -336,3 +336,48 @@ func TestFileDatabaseBackupAndReopen(t *testing.T) {
 		t.Fatalf("backup: %+v %v", d, err)
 	}
 }
+
+func TestLinkIdentity(t *testing.T) {
+	st := newFixture(t).s
+	existing, err := st.CreateUser(ctx, User{Email: "Anna@Example.com", Name: "Anna", Role: RoleViewer, Language: "fi", Active: true, PasswordHash: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateUser(ctx, User{Email: "taken@example.com", Name: "Taken", Role: RoleViewer, Language: "en", Active: true, PasswordHash: "x"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Unverified email of an existing user: refused.
+	if _, err := st.LinkIdentity(ctx, Identity{Subject: "s1", Email: "anna@example.com", Role: RoleEditor}); !errors.Is(err, ErrEmailUnverified) {
+		t.Fatalf("unverified: %v", err)
+	}
+	// Verified: linked, case-insensitive, role and name updated, password kept.
+	u, err := st.LinkIdentity(ctx, Identity{Subject: "s1", Email: "anna@example.com", EmailVerified: true, Name: "Anna A", Role: RoleEditor})
+	if err != nil || u.ID != existing || u.OIDCSubject != "s1" || u.Role != RoleEditor || u.Name != "Anna A" || !u.HasPassword() {
+		t.Fatalf("linked: %+v %v", u, err)
+	}
+	// Another subject with the same email: refused.
+	if _, err := st.LinkIdentity(ctx, Identity{Subject: "s2", Email: "anna@example.com", EmailVerified: true, Role: RoleViewer}); !errors.Is(err, ErrEmailLinked) {
+		t.Fatalf("second subject: %v", err)
+	}
+	// By subject: a changed email is taken over, unless another user has it.
+	u, err = st.LinkIdentity(ctx, Identity{Subject: "s1", Email: "anna.new@example.com", Role: RoleAdmin})
+	if err != nil || u.Email != "anna.new@example.com" || u.Role != RoleAdmin {
+		t.Fatalf("new email: %+v %v", u, err)
+	}
+	u, err = st.LinkIdentity(ctx, Identity{Subject: "s1", Email: "taken@example.com", Role: RoleAdmin})
+	if err != nil || u.Email != "anna.new@example.com" {
+		t.Fatalf("taken email: %+v %v", u, err)
+	}
+	// New person: created without a password; the last admin rule does not stop a demotion by the provider.
+	n, err := st.LinkIdentity(ctx, Identity{Subject: "s3", Email: "new@example.com", Role: RoleViewer, Language: "xx"})
+	if err != nil || n.HasPassword() || n.Name != "new@example.com" || n.Language != "en" || !n.Active {
+		t.Fatalf("new: %+v %v", n, err)
+	}
+	if u, err = st.LinkIdentity(ctx, Identity{Subject: "s1", Email: "anna.new@example.com", Role: RoleViewer}); err != nil || u.Role != RoleViewer {
+		t.Fatalf("demotion: %+v %v", u, err)
+	}
+	if _, err := st.LinkIdentity(ctx, Identity{Subject: "", Email: "x@example.com", Role: RoleViewer}); err == nil {
+		t.Error("identity without a subject was accepted")
+	}
+}

@@ -13,11 +13,12 @@ We aim to acknowledge reports within 5 business days and will agree on a fix and
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x | Yes |
+| 0.2.x | Yes |
+| 0.1.x | No |
 
 ## Scope
 
-Of particular interest: authentication or authorization bypass (including a viewer changing documents, an editor
+Of particular interest: authentication or authorization bypass (including through single sign-on: a forged or foreign token, a role from another app's client, or linking to someone else's user; including a viewer changing documents, an editor
 reaching user management, or anyone other than an administrator or the responsible person seeing a confidential
 document in any page, export, calendar or email), session fixation or theft, cross-site request forgery,
 cross-site scripting (including through document fields or references), SQL injection, unsafe links, reminder
@@ -30,6 +31,11 @@ information disclosure in error messages or logs, and denial of service through 
   a signed-in user. Passwords are hashed with Argon2id (19 MiB, 2 iterations) and must be 10–200 characters. Five
   failed sign-ins per client address or per account within 15 minutes block further attempts for that address or
   account; unknown accounts take as long to check as known ones and get the same answer.
+- **Single sign-on:** OpenID Connect authorization code flow with PKCE (S256), `state` and `nonce`. The ID token's
+  signature, issuer, audience, expiry and nonce are checked. People are linked by the provider's subject, or by an
+  email address only when the provider marks it verified and the user is not linked to another subject yet. The role
+  comes only from the tracker's own client roles. The summary endpoint accepts only access tokens from the configured
+  issuer whose audience includes the tracker's client, and counts only what that person may see.
 - **Sessions:** 256-bit random tokens, stored only as SHA-256 hashes, in an `HttpOnly`, `SameSite=Lax` cookie
   (`Secure` and `__Host-` prefixed when `COOKIE_SECURE=true`), ended after `SESSION_IDLE_HOURS` without activity and
   after `SESSION_MAX_DAYS` in any case. Changing a password, an administrator setting a new one or deactivating a
@@ -58,6 +64,8 @@ information disclosure in error messages or logs, and denial of service through 
   clients could then choose the address used for sign-in throttling.
 - Remove `ADMIN_PASSWORD` after the first start, or use `ADMIN_PASSWORD_FILE`; keep `SMTP_PASSWORD` in a file or
   secret.
+- With single sign-on, keep `OIDC_CLIENT_SECRET` in a file or secret (`OIDC_CLIENT_SECRET_FILE`), serve the provider
+  over HTTPS, and set `AUTH_LOCAL_LOGIN=false` if everyone signs in through the provider.
 - Never set `DEMO_DATA` in production.
 - Keep the data volume private and backed up, and keep the image up to date; Dependabot proposes updates to the Go
   modules, the base images and the workflows.

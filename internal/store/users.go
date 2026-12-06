@@ -38,7 +38,14 @@ type User struct {
 	PasswordHash string
 	CreatedAt    time.Time
 	LastLoginAt  time.Time
+	OIDCSubject  string // the single sign-on subject of a linked user, or ""
 }
+
+// SingleSignOn tells whether the user is linked to a single sign-on account.
+func (u User) SingleSignOn() bool { return u.OIDCSubject != "" }
+
+// HasPassword tells whether the user can sign in with a password. Users created by single sign-on cannot.
+func (u User) HasPassword() bool { return u.PasswordHash != "" }
 
 // ErrEmailTaken is returned when another user has the email address.
 var ErrEmailTaken = errors.New("email address already in use")
@@ -46,16 +53,16 @@ var ErrEmailTaken = errors.New("email address already in use")
 // ErrLastAdmin is returned when a change would leave no active administrator.
 var ErrLastAdmin = errors.New("there must be at least one active administrator")
 
-const userColumns = "id, email, name, role, language, active, password_hash, created_at, last_login_at"
+const userColumns = "id, email, name, role, language, active, password_hash, created_at, last_login_at, oidc_subject"
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
-	var created, last sql.NullString
-	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Language, &u.Active, &u.PasswordHash, &created, &last)
+	var created, last, subject sql.NullString
+	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Language, &u.Active, &u.PasswordHash, &created, &last, &subject)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
-	u.CreatedAt, u.LastLoginAt = parseTime(created), parseTime(last)
+	u.CreatedAt, u.LastLoginAt, u.OIDCSubject = parseTime(created), parseTime(last), subject.String
 	return u, err
 }
 
@@ -168,6 +175,7 @@ type Session struct {
 	TokenHash string
 	User      User
 	CSRFToken string
+	IDToken   string // the ID token of a single sign-on session, for signing out at the provider
 	CreatedAt time.Time
 	LastSeen  time.Time
 }
@@ -188,6 +196,11 @@ func randomToken() (string, error) {
 
 // CreateSession starts a session for a user and returns its token (for the cookie).
 func (s *Store) CreateSession(ctx context.Context, userID int64) (string, error) {
+	return s.CreateSessionWithIDToken(ctx, userID, "")
+}
+
+// CreateSessionWithIDToken starts a single sign-on session, keeping the ID token for signing out.
+func (s *Store) CreateSessionWithIDToken(ctx context.Context, userID int64, idToken string) (string, error) {
 	token, err := randomToken()
 	if err != nil {
 		return "", err
@@ -198,8 +211,8 @@ func (s *Store) CreateSession(ctx context.Context, userID int64) (string, error)
 	}
 	now := s.nowText()
 	_, err = s.db.ExecContext(ctx,
-		"INSERT INTO sessions (token_hash, user_id, csrf_token, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)",
-		HashToken(token), userID, csrf, now, now)
+		"INSERT INTO sessions (token_hash, user_id, csrf_token, created_at, last_seen_at, id_token) VALUES (?, ?, ?, ?, ?, ?)",
+		HashToken(token), userID, csrf, now, now, idToken)
 	return token, err
 }
 
@@ -209,12 +222,12 @@ func (s *Store) SessionByToken(ctx context.Context, token string, idle, maxAge t
 	hash := HashToken(token)
 	var sess Session
 	var created, seen sql.NullString
-	row := s.db.QueryRowContext(ctx, "SELECT s.csrf_token, s.created_at, s.last_seen_at, "+
-		"u.id, u.email, u.name, u.role, u.language, u.active, u.password_hash, u.created_at, u.last_login_at "+
+	row := s.db.QueryRowContext(ctx, "SELECT s.csrf_token, s.created_at, s.last_seen_at, s.id_token, "+
+		"u.id, u.email, u.name, u.role, u.language, u.active, u.password_hash, u.created_at, u.last_login_at, u.oidc_subject "+
 		"FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?", hash)
-	var uCreated, uLast sql.NullString
-	err := row.Scan(&sess.CSRFToken, &created, &seen, &sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.Role,
-		&sess.User.Language, &sess.User.Active, &sess.User.PasswordHash, &uCreated, &uLast)
+	var uCreated, uLast, uSubject sql.NullString
+	err := row.Scan(&sess.CSRFToken, &created, &seen, &sess.IDToken, &sess.User.ID, &sess.User.Email, &sess.User.Name,
+		&sess.User.Role, &sess.User.Language, &sess.User.Active, &sess.User.PasswordHash, &uCreated, &uLast, &uSubject)
 	if errors.Is(err, sql.ErrNoRows) {
 		return sess, ErrNotFound
 	}
@@ -224,6 +237,7 @@ func (s *Store) SessionByToken(ctx context.Context, token string, idle, maxAge t
 	sess.TokenHash = hash
 	sess.CreatedAt, sess.LastSeen = parseTime(created), parseTime(seen)
 	sess.User.CreatedAt, sess.User.LastLoginAt = parseTime(uCreated), parseTime(uLast)
+	sess.User.OIDCSubject = uSubject.String
 	now := s.Now()
 	if !sess.User.Active || now.Sub(sess.LastSeen) > idle || now.Sub(sess.CreatedAt) > maxAge {
 		s.DeleteSession(ctx, hash)

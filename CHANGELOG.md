@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+### Fixed
+
+- The `linux/arm64` container image contained the `amd64` program and did not start on ARM computers. CI now checks
+  the program's architecture in the arm64 image.
+
 ## [0.2.0] - 2026-12-06
 
 Single sign-on and JSP Business Suite integration.
@@ -63,6 +70,7 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JSP-IT/document-expiry-tracker/releases/tag/v0.1.0

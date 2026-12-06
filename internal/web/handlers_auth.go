@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/JSP-IT/document-expiry-tracker/internal/auth"
@@ -29,9 +30,23 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	p := s.page(r, nil, "login", "", loginData{Next: safeNext(r.URL.Query().Get("next"))})
+	next := safeNext(r.URL.Query().Get("next"))
+	p := s.page(r, nil, "login", "", loginData{Next: next})
 	if e := r.URL.Query().Get("error"); e == "sso" {
 		p.Error = p.L.T("sso.failed")
+	}
+	if _, err := r.Cookie(s.hostCookie(signedOutCookie)); err == nil {
+		s.setFlagCookie(w, signedOutCookie, -1)
+		p.Notice = p.L.T("notice.signed_out")
+	}
+	// With single sign-on as the only way in, the page goes straight to the provider, unless it has a message to
+	// show or this browser was sent there automatically within the last minute (which stops a redirect loop).
+	if !s.localLogin() && p.Error == "" && p.Notice == "" {
+		if _, err := r.Cookie(s.hostCookie(ssoAutoCookie)); err != nil {
+			s.setFlagCookie(w, ssoAutoCookie, 60)
+			http.Redirect(w, r, "/auth/oidc/login?next="+url.QueryEscape(next), http.StatusSeeOther)
+			return
+		}
 	}
 	p.Title = p.L.T("login.title")
 	s.render(w, r, http.StatusOK, "login", p)
@@ -97,6 +112,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	// A single sign-on session also ends at the provider, which then returns to the start page.
 	if s.cfg.SSO != nil && idToken != "" && s.cfg.BaseURL != "" {
 		if target := s.cfg.SSO.LogoutURL(r.Context(), idToken, s.cfg.BaseURL+"/"); target != "" {
+			// The provider returns to the start page, so the sign-in page learns from a cookie that this was a
+			// sign-out: it shows the notice instead of going straight back to single sign-on.
+			s.setFlagCookie(w, signedOutCookie, 300)
 			redirect(w, r, target)
 			return
 		}

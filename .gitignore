@@ -1,0 +1,9 @@
+# Local databases and builds
+/data/
+*.db
+*.db-shm
+*.db-wal
+/dist/
+/document-expiry-tracker
+/document-expiry-tracker.exe
+node_modules/

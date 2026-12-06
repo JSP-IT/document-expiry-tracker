@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+FROM golang:1.27.4 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+      -o /out/document-expiry-tracker ./cmd/document-expiry-tracker \
+ && mkdir -p /out/data
+
+# A minimal image: the static binary, CA certificates and time zone data; no shell.
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /out/document-expiry-tracker /usr/local/bin/document-expiry-tracker
+COPY LICENSE THIRD_PARTY_LICENSES.txt /usr/share/doc/document-expiry-tracker/
+COPY --from=build --chown=65532:65532 /out/data /data
+ENV HOST=0.0.0.0 \
+    PORT=8080 \
+    DATABASE_PATH=/data/tracker.db
+VOLUME /data
+EXPOSE 8080
+USER nonroot:nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["/usr/local/bin/document-expiry-tracker", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/document-expiry-tracker"]
+CMD ["serve"]

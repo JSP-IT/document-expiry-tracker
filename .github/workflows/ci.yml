@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Verification only. This workflow never publishes or deploys anything.
+jobs:
+  checks:
+    name: Format, vet, test and licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Modules are tidy and verified
+        run: |
+          go mod verify
+          go mod tidy -diff
+      - name: Formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "::error::Not formatted: $unformatted"; exit 1; fi
+      - name: Vet
+        run: go vet ./...
+      - name: Tests (race detector)
+        env:
+          TZ: Europe/Helsinki
+        run: go test -race -count=1 ./...
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Dependency licences and THIRD_PARTY_LICENSES.txt
+        run: go run ./scripts/checklicenses
+      - name: Changelog and release notes exist for the version
+        run: |
+          version=$(cat VERSION)
+          test -f ".github/release-notes-v$version.md" || { echo "::error::.github/release-notes-v$version.md is missing"; exit 1; }
+          grep -q "## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $version"; exit 1; }
+      - name: Cross-compile
+        run: |
+          for target in linux/amd64 linux/arm64 windows/amd64 darwin/arm64; do
+            GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=0 go build -o /dev/null ./cmd/document-expiry-tracker
+          done
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build --build-arg VERSION="$(cat VERSION)" -t document-expiry-tracker:ci .
+      - name: Smoke test
+        run: |
+          docker volume create det-data
+          docker run -d --name det -p 8080:8080 -v det-data:/data \
+            -e ADMIN_EMAIL=admin@example.com -e ADMIN_PASSWORD=ci-admin-password -e DEMO_DATA=true \
+            document-expiry-tracker:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then break; fi
+            sleep 1
+          done
+          docker logs det
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/login)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" = "303"
+          curl -sI http://127.0.0.1:8080/login | grep -i "^content-security-policy:"
+          test "$(docker inspect -f '{{.Config.User}}' det)" = "nonroot:nonroot"
+          # Sign in and read the overview with the demo data.
+          curl -s -c jar -o /dev/null -d "email=admin@example.com&password=ci-admin-password" http://127.0.0.1:8080/login
+          curl -s -b jar http://127.0.0.1:8080/ | grep -q "Forklift 2 periodic inspection"
+          curl -s -b jar -o report.pdf http://127.0.0.1:8080/export/documents.pdf && head -c 5 report.pdf | grep -q "%PDF-"
+          # The container reports healthy and keeps its data across a restart.
+          for i in $(seq 1 40); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' det)" = "healthy" ] && break
+            sleep 1
+          done
+          test "$(docker inspect -f '{{.State.Health.Status}}' det)" = "healthy"
+          docker restart det
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -s -c jar2 -o /dev/null -d "email=admin@example.com&password=ci-admin-password" http://127.0.0.1:8080/login
+          curl -s -b jar2 http://127.0.0.1:8080/documents | grep -q "Forklift 2 periodic inspection"
+          docker exec det /usr/local/bin/document-expiry-tracker version | grep -qx "$(cat VERSION)"

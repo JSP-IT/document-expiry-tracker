@@ -1,0 +1,27 @@
+{{define "content"}}
+<div class="page-head">
+<h1>{{.L.T "nav.categories"}}</h1>
+{{if .CanManageCategories}}<a href="/categories/new" role="button">{{.L.T "category.new"}}</a>{{end}}
+</div>
+<p class="muted">{{.L.T "category.intro"}}</p>
+{{if .Data}}
+<div class="overflow-auto">
+<table class="striped">
+<thead><tr><th scope="col">{{.L.T "field.name"}}</th><th scope="col">{{.L.T "field.reminders"}}</th><th scope="col">{{.L.T "field.renewal"}}</th><th scope="col">{{.L.T "nav.documents"}}</th>{{if .CanManageCategories}}<th scope="col"><span class="visually-hidden">{{.L.T "common.actions"}}</span></th>{{end}}</tr></thead>
+<tbody>
+{{range .Data}}
+<tr>
+<td><strong>{{.Name}}</strong>{{with .Description}}<br><small class="muted">{{.}}</small>{{end}}</td>
+<td>{{if .ReminderDays}}{{$.L.T "document.reminder_steps" (reminderDays .ReminderDays)}}{{else}}{{$.L.T "document.no_reminders"}}{{end}}</td>
+<td>{{$.L.Months .RenewalMonths}}</td>
+<td><a href="/documents?category={{.ID}}">{{.Documents}}</a></td>
+{{if $.CanManageCategories}}<td><a href="/categories/{{.ID}}/edit">{{$.L.T "common.edit"}}</a></td>{{end}}
+</tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="empty-line">{{.L.T "category.none"}}</p>
+{{end}}
+{{end}}

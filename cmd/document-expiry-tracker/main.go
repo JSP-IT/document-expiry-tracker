@@ -1,0 +1,399 @@
+// Command document-expiry-tracker runs the tracker's web server and its maintenance commands.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata" // time zones also in minimal container images
+
+	"github.com/JSP-IT/document-expiry-tracker/internal/auth"
+	"github.com/JSP-IT/document-expiry-tracker/internal/demo"
+	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
+	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
+	"github.com/JSP-IT/document-expiry-tracker/internal/reminders"
+	"github.com/JSP-IT/document-expiry-tracker/internal/store"
+	"github.com/JSP-IT/document-expiry-tracker/internal/web"
+)
+
+// version is set at build time.
+var version = "dev"
+
+const usage = `Document Expiry Tracker %s
+
+Usage:
+  document-expiry-tracker [serve]        run the web server (the default)
+  document-expiry-tracker backup FILE    write a consistent copy of the database to FILE
+  document-expiry-tracker demo           add example people and documents to an empty database
+  document-expiry-tracker healthcheck    exit 0 if the local server answers (for container health checks)
+  document-expiry-tracker version        print the version
+
+Configuration is read from environment variables; see the README.
+`
+
+func main() {
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	cfg, err := loadConfig(os.Getenv)
+	if err != nil && cmd != "version" && cmd != "help" && cmd != "-h" && cmd != "--help" {
+		fmt.Fprintln(os.Stderr, "configuration error:", err)
+		os.Exit(2)
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	switch cmd {
+	case "serve":
+		err = serve(ctx, cfg, log)
+	case "backup":
+		if len(os.Args) != 3 {
+			err = errors.New("usage: document-expiry-tracker backup FILE")
+			break
+		}
+		err = backup(ctx, cfg, os.Args[2])
+	case "demo":
+		err = seedDemo(ctx, cfg, log)
+	case "healthcheck":
+		err = healthcheck(cfg)
+	case "version":
+		fmt.Println(version)
+	case "help", "-h", "--help":
+		fmt.Printf(usage, version)
+	default:
+		fmt.Fprintf(os.Stderr, usage, version)
+		os.Exit(2)
+	}
+	if err != nil {
+		log.Error(cmd+" failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+// config is read from the environment.
+type config struct {
+	Host, Port    string
+	DatabasePath  string
+	BaseURL       string
+	CookieSecure  bool
+	TrustProxy    bool
+	SessionIdle   time.Duration
+	SessionMax    time.Duration
+	DefaultLang   string
+	AdminEmail    string
+	AdminPassword string
+	AdminName     string
+	SMTP          reminders.SMTPConfig
+	ReminderEvery time.Duration
+	LogLevel      slog.Level
+	DemoData      bool
+}
+
+func loadConfig(getenv func(string) string) (config, error) {
+	get := func(k, def string) string {
+		if v := strings.TrimSpace(getenv(k)); v != "" {
+			return v
+		}
+		return def
+	}
+	// A secret can also be read from a file (Docker and Kubernetes secrets): NAME_FILE.
+	secret := func(k string) (string, error) {
+		if f := getenv(k + "_FILE"); f != "" {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				return "", fmt.Errorf("%s_FILE: %w", k, err)
+			}
+			return strings.TrimRight(string(b), "\r\n"), nil
+		}
+		return getenv(k), nil
+	}
+	var errs []error
+	boolean := func(k string, def bool) bool {
+		v := get(k, "")
+		if v == "" {
+			return def
+		}
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s must be true or false", k))
+		}
+		return b
+	}
+	number := func(k string, def, min, max int) int {
+		v := get(k, "")
+		if v == "" {
+			return def
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < min || n > max {
+			errs = append(errs, fmt.Errorf("%s must be a whole number from %d to %d", k, min, max))
+			return def
+		}
+		return n
+	}
+
+	c := config{
+		Host:         get("HOST", "127.0.0.1"),
+		Port:         get("PORT", "8080"),
+		DatabasePath: get("DATABASE_PATH", filepath.Join("data", "tracker.db")),
+		BaseURL:      strings.TrimRight(get("BASE_URL", ""), "/"),
+		TrustProxy:   boolean("TRUST_PROXY", false),
+		SessionIdle:  time.Duration(number("SESSION_IDLE_HOURS", 8, 1, 24*30)) * time.Hour,
+		SessionMax:   time.Duration(number("SESSION_MAX_DAYS", 7, 1, 90)) * 24 * time.Hour,
+		DefaultLang:  get("DEFAULT_LANGUAGE", "en"),
+		AdminEmail:   get("ADMIN_EMAIL", ""),
+		AdminName:    get("ADMIN_NAME", "Administrator"),
+		DemoData:     boolean("DEMO_DATA", false),
+	}
+	c.CookieSecure = boolean("COOKIE_SECURE", strings.HasPrefix(c.BaseURL, "https://"))
+	if c.BaseURL != "" && !strings.HasPrefix(c.BaseURL, "https://") && !strings.HasPrefix(c.BaseURL, "http://") {
+		errs = append(errs, errors.New("BASE_URL must start with https:// or http://"))
+	}
+	if !i18n.Supported(c.DefaultLang) {
+		errs = append(errs, errors.New("DEFAULT_LANGUAGE must be en or fi"))
+	}
+	if p, err := strconv.Atoi(c.Port); err != nil || p < 1 || p > 65535 {
+		errs = append(errs, errors.New("PORT must be a port number"))
+	}
+	var err error
+	if c.AdminPassword, err = secret("ADMIN_PASSWORD"); err != nil {
+		errs = append(errs, err)
+	}
+	c.ReminderEvery = time.Duration(number("REMINDER_INTERVAL_MINUTES", 60, 5, 24*60)) * time.Minute
+
+	c.SMTP = reminders.SMTPConfig{
+		Host:     get("SMTP_HOST", ""),
+		Port:     number("SMTP_PORT", 587, 1, 65535),
+		Username: get("SMTP_USERNAME", ""),
+		From:     get("SMTP_FROM", ""),
+		Security: strings.ToLower(get("SMTP_SECURITY", reminders.SecurityStartTLS)),
+		Timeout:  30 * time.Second,
+	}
+	if c.SMTP.Password, err = secret("SMTP_PASSWORD"); err != nil {
+		errs = append(errs, err)
+	}
+	if err := c.SMTP.Validate(); err != nil {
+		errs = append(errs, err)
+	}
+
+	switch strings.ToLower(get("LOG_LEVEL", "info")) {
+	case "debug":
+		c.LogLevel = slog.LevelDebug
+	case "info":
+		c.LogLevel = slog.LevelInfo
+	case "warn":
+		c.LogLevel = slog.LevelWarn
+	case "error":
+		c.LogLevel = slog.LevelError
+	default:
+		errs = append(errs, errors.New("LOG_LEVEL must be debug, info, warn or error"))
+	}
+	return c, errors.Join(errs...)
+}
+
+func openStore(cfg config) (*store.Store, error) {
+	if dir := filepath.Dir(cfg.DatabasePath); dir != "." {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	return store.Open(cfg.DatabasePath)
+}
+
+// bootstrap creates the first administrator and the default categories in a new database.
+func bootstrap(ctx context.Context, cfg config, st *store.Store, log *slog.Logger) error {
+	n, err := st.CountUsers(ctx)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		if cfg.AdminEmail == "" || cfg.AdminPassword == "" {
+			return errors.New("the database has no users: set ADMIN_EMAIL and ADMIN_PASSWORD (or ADMIN_PASSWORD_FILE) for the first start")
+		}
+		if !reminders.ValidAddress(cfg.AdminEmail) {
+			return errors.New("ADMIN_EMAIL is not a valid email address")
+		}
+		if err := auth.ValidatePassword(cfg.AdminPassword); err != nil {
+			return fmt.Errorf("ADMIN_PASSWORD: %w", err)
+		}
+		hash, err := auth.HashPassword(cfg.AdminPassword)
+		if err != nil {
+			return err
+		}
+		if _, err := st.CreateUser(ctx, store.User{Email: cfg.AdminEmail, Name: cfg.AdminName, Role: store.RoleAdmin,
+			Language: cfg.DefaultLang, Active: true, PasswordHash: hash}); err != nil {
+			return err
+		}
+		log.Info("created the first administrator", "email", cfg.AdminEmail)
+		if err := demo.SeedCategories(ctx, st, cfg.DefaultLang); err != nil {
+			return err
+		}
+	} else if cfg.AdminPassword != "" {
+		log.Warn("ADMIN_PASSWORD is set but users already exist: it is ignored; remove it from the environment")
+	}
+	return nil
+}
+
+func firstAdmin(ctx context.Context, st *store.Store) (int64, error) {
+	users, err := st.Users(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, u := range users {
+		if u.Role == store.RoleAdmin && u.Active {
+			return u.ID, nil
+		}
+	}
+	return 0, errors.New("no active administrator")
+}
+
+func serve(ctx context.Context, cfg config, log *slog.Logger) error {
+	st, err := openStore(cfg)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if err := bootstrap(ctx, cfg, st, log); err != nil {
+		return err
+	}
+	if cfg.DemoData {
+		if err := addDemo(ctx, cfg, st); err != nil && !errors.Is(err, demo.ErrNotEmpty) {
+			return err
+		} else if err == nil {
+			log.Info("added demo data")
+		}
+	}
+
+	var mailer reminders.Mailer
+	var scheduler *reminders.Scheduler
+	if cfg.SMTP.Enabled() {
+		mailer = &reminders.SMTPMailer{Config: cfg.SMTP}
+		scheduler = &reminders.Scheduler{Store: st, Mailer: mailer, Location: time.Local, BaseURL: cfg.BaseURL,
+			DefaultLang: cfg.DefaultLang, Logger: log}
+		go scheduler.Loop(ctx, cfg.ReminderEvery)
+		log.Info("email reminders on", "smtp", net.JoinHostPort(cfg.SMTP.Host, strconv.Itoa(cfg.SMTP.Port)), "every", cfg.ReminderEvery)
+	} else {
+		log.Warn("email reminders off: SMTP_HOST is not set")
+	}
+	go cleanSessions(ctx, st, cfg, log)
+
+	srv, err := web.New(web.Config{CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy, SessionIdle: cfg.SessionIdle,
+		SessionMax: cfg.SessionMax, Location: time.Local, DefaultLang: cfg.DefaultLang, BaseURL: cfg.BaseURL, Version: version},
+		st, mailer, scheduler, log)
+	if err != nil {
+		return err
+	}
+	hs := &http.Server{
+		Addr:              net.JoinHostPort(cfg.Host, cfg.Port),
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      3 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("listening", "address", "http://"+hs.Addr, "version", version, "timezone", time.Local.String())
+		errc <- hs.ListenAndServe()
+	}()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("shutting down")
+	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return hs.Shutdown(shutdown)
+}
+
+func cleanSessions(ctx context.Context, st *store.Store, cfg config, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if err := st.DeleteExpiredSessions(ctx, cfg.SessionIdle, cfg.SessionMax); err != nil && ctx.Err() == nil {
+			log.Warn("session cleanup failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func addDemo(ctx context.Context, cfg config, st *store.Store) error {
+	admin, err := firstAdmin(ctx, st)
+	if err != nil {
+		return err
+	}
+	return demo.Seed(ctx, st, cfg.DefaultLang, domain.DateOf(time.Now(), time.Local), admin)
+}
+
+func seedDemo(ctx context.Context, cfg config, log *slog.Logger) error {
+	st, err := openStore(cfg)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if err := bootstrap(ctx, cfg, st, log); err != nil {
+		return err
+	}
+	if err := addDemo(ctx, cfg, st); err != nil {
+		return err
+	}
+	log.Info("added demo data", "database", cfg.DatabasePath)
+	return nil
+}
+
+func backup(ctx context.Context, cfg config, target string) error {
+	if _, err := os.Stat(cfg.DatabasePath); err != nil {
+		return fmt.Errorf("database %s: %w", cfg.DatabasePath, err)
+	}
+	if _, err := os.Stat(target); err == nil {
+		return fmt.Errorf("%s already exists", target)
+	}
+	st, err := store.Open(cfg.DatabasePath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if err := st.Backup(ctx, target); err != nil {
+		return err
+	}
+	fmt.Println("backup written to", target)
+	return nil
+}
+
+func healthcheck(cfg config) error {
+	host := cfg.Host
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort(host, cfg.Port) + "/healthz")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return nil
+}

@@ -1,0 +1,36 @@
+{{define "badge"}}<span class="badge {{.Class}}">{{.Text}}</span>{{end}}
+
+{{define "doc-table"}}
+{{$p := .P}}
+{{if .Docs}}
+<div class="overflow-auto">
+<table class="docs striped">
+<thead>
+<tr>
+<th scope="col">{{$p.L.T "field.title"}}</th>
+<th scope="col">{{$p.L.T "field.category"}}</th>
+<th scope="col">{{$p.L.T "field.owner"}}</th>
+<th scope="col">{{$p.L.T "field.responsible"}}</th>
+<th scope="col">{{$p.L.T "field.expiry"}}</th>
+<th scope="col">{{$p.L.T "field.status"}}</th>
+</tr>
+</thead>
+<tbody>
+{{range .Docs}}
+{{$st := .Status $p.Today}}
+<tr>
+<td data-label="{{$p.L.T "field.title"}}"><a href="/documents/{{.ID}}">{{.Title}}</a>{{if .Confidential}} <span class="tag" title="{{$p.L.T "document.confidential_help"}}">{{$p.L.T "field.confidential"}}</span>{{end}}{{with .Identifier}}<br><small class="muted">{{.}}</small>{{end}}</td>
+<td data-label="{{$p.L.T "field.category"}}">{{with .CategoryName}}{{.}}{{else}}<span class="muted">–</span>{{end}}</td>
+<td data-label="{{$p.L.T "field.owner"}}">{{with .Owner}}{{.}}{{else}}<span class="muted">–</span>{{end}}</td>
+<td data-label="{{$p.L.T "field.responsible"}}">{{with .ResponsibleName}}{{.}}{{else}}<span class="muted">–</span>{{end}}</td>
+<td data-label="{{$p.L.T "field.expiry"}}">{{$p.L.Date .ExpiryDate}}{{if not .ExpiryDate.IsZero}}<br><small class="muted">{{$p.L.DaysLeft (.DaysLeft $p.Today)}}</small>{{end}}</td>
+<td data-label="{{$p.L.T "field.status"}}">{{template "badge" (badge $p.L $st)}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{end}}
+{{end}}
+
+{{define "field-error"}}{{if .}}<small class="field-error">{{.}}</small>{{end}}{{end}}

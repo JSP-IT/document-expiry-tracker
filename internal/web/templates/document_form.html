@@ -1,0 +1,112 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$f := $d.Form}}
+{{$e := $f.Errors}}
+<nav aria-label="breadcrumb"><ul><li><a href="/documents">{{.L.T "nav.documents"}}</a></li>{{if not $d.IsNew}}<li><a href="/documents/{{$f.ID}}">{{$f.Title}}</a></li>{{end}}<li>{{.Title}}</li></ul></nav>
+<h1>{{.Title}}</h1>
+<form method="post" action="{{if $d.IsNew}}/documents{{else}}/documents/{{$f.ID}}{{end}}" class="doc-form" novalidate>
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<fieldset>
+<legend>{{.L.T "document.what"}}</legend>
+<label>{{.L.T "field.title"}} <span class="req" aria-hidden="true">*</span>
+<input type="text" name="title" value="{{$f.Title}}" maxlength="200" required placeholder="{{.L.T "document.title_placeholder"}}"{{if err $e "title"}} aria-invalid="true"{{end}}>
+{{template "field-error" (.L.T (err $e "title"))}}
+</label>
+<div class="grid">
+<label>{{.L.T "field.category"}}
+<select name="category_id" id="category_id"{{if err $e "category_id"}} aria-invalid="true"{{end}}>
+<option value="0">{{.L.T "document.no_category"}}</option>
+{{range $d.Categories}}<option value="{{.ID}}" data-reminders="{{if .ReminderDays}}{{$.L.T "document.reminder_steps" (reminderDays .ReminderDays)}}{{else}}{{$.L.T "document.no_reminders"}}{{end}}" data-renewal="{{$.L.Months .RenewalMonths}}"{{if eq .ID $f.CategoryID}} selected{{end}}>{{.Name}}</option>{{end}}
+</select>
+{{template "field-error" (.L.T (err $e "category_id"))}}
+</label>
+<label>{{.L.T "field.identifier"}}
+<input type="text" name="identifier" value="{{$f.Identifier}}" maxlength="200" placeholder="{{.L.T "document.identifier_placeholder"}}"{{if err $e "identifier"}} aria-invalid="true"{{end}}>
+{{template "field-error" (.L.T (err $e "identifier"))}}
+</label>
+</div>
+<div class="grid">
+<label>{{.L.T "field.owner"}}
+<input type="text" name="owner" value="{{$f.Owner}}" maxlength="200" placeholder="{{.L.T "document.owner_placeholder"}}"{{if err $e "owner"}} aria-invalid="true"{{end}}>
+<small>{{.L.T "document.owner_help"}}</small>
+{{template "field-error" (.L.T (err $e "owner"))}}
+</label>
+<label>{{.L.T "field.issuer"}}
+<input type="text" name="issuer" value="{{$f.Issuer}}" maxlength="200"{{if err $e "issuer"}} aria-invalid="true"{{end}}>
+{{template "field-error" (.L.T (err $e "issuer"))}}
+</label>
+</div>
+<div class="grid">
+<label>{{.L.T "field.issue"}}
+<input type="date" name="issue_date" value="{{$f.IssueDate}}"{{if err $e "issue_date"}} aria-invalid="true"{{end}}>
+{{template "field-error" (.L.T (err $e "issue_date"))}}
+</label>
+<label>{{.L.T "field.expiry"}}
+<input type="date" name="expiry_date" value="{{$f.ExpiryDate}}"{{if err $e "expiry_date"}} aria-invalid="true"{{end}}>
+<small>{{.L.T "document.expiry_help"}}</small>
+{{template "field-error" (.L.T (err $e "expiry_date"))}}
+</label>
+</div>
+</fieldset>
+
+<fieldset>
+<legend>{{.L.T "document.who"}}</legend>
+<label>{{.L.T "field.responsible"}}
+<select name="responsible_id"{{if err $e "responsible_id"}} aria-invalid="true"{{end}}>
+<option value="0">{{.L.T "document.nobody"}}</option>
+{{range $d.Users}}<option value="{{.ID}}"{{if eq .ID $f.ResponsibleID}} selected{{end}}>{{.Name}}{{if not .Active}} ({{$.L.T "user.inactive"}}){{end}}</option>{{end}}
+</select>
+<small>{{.L.T "document.responsible_help"}}</small>
+{{template "field-error" (.L.T (err $e "responsible_id"))}}
+</label>
+<label>{{.L.T "field.extra_recipients"}}
+<input type="text" name="extra_recipients" value="{{$f.ExtraRecipients}}" maxlength="2600" placeholder="name@example.com, other@example.com"{{if err $e "extra_recipients"}} aria-invalid="true"{{end}}>
+<small>{{.L.T "document.recipients_help"}}</small>
+{{template "field-error" (.L.T (err $e "extra_recipients"))}}
+</label>
+</fieldset>
+
+<fieldset>
+<legend>{{.L.T "field.reminders"}}</legend>
+<label class="check"><input type="radio" name="reminder_mode" value="category" data-toggles="reminder_days"{{if ne $f.ReminderMode "own"}} checked{{end}}> {{.L.T "document.use_category"}} <span class="muted" data-category-shows="reminders">{{range $d.Categories}}{{if eq .ID $f.CategoryID}}({{if .ReminderDays}}{{$.L.T "document.reminder_steps" (reminderDays .ReminderDays)}}{{else}}{{$.L.T "document.no_reminders"}}{{end}}){{end}}{{end}}</span></label>
+<label class="check"><input type="radio" name="reminder_mode" value="own" data-toggles="reminder_days"{{if eq $f.ReminderMode "own"}} checked{{end}}> {{.L.T "document.own_reminders"}}</label>
+<label>{{.L.T "field.reminder_days"}}
+<input type="text" name="reminder_days" id="reminder_days" value="{{$f.ReminderDays}}" inputmode="numeric" maxlength="60" placeholder="90, 30, 7"{{if err $e "reminder_days"}} aria-invalid="true"{{end}}>
+<small>{{.L.T "document.reminder_days_help"}}</small>
+{{template "field-error" (.L.T (err $e "reminder_days"))}}
+</label>
+</fieldset>
+
+<fieldset>
+<legend>{{.L.T "field.renewal"}}</legend>
+<label class="check"><input type="radio" name="renewal_mode" value="category" data-toggles="renewal_months"{{if ne $f.RenewalMode "own"}} checked{{end}}> {{.L.T "document.use_category"}} <span class="muted" data-category-shows="renewal">{{range $d.Categories}}{{if eq .ID $f.CategoryID}}({{$.L.Months .RenewalMonths}}){{end}}{{end}}</span></label>
+<label class="check"><input type="radio" name="renewal_mode" value="own" data-toggles="renewal_months"{{if eq $f.RenewalMode "own"}} checked{{end}}> {{.L.T "document.own_renewal"}}</label>
+<label>{{.L.T "field.renewal_months"}}
+<input type="number" name="renewal_months" id="renewal_months" value="{{$f.RenewalMonths}}" min="0" max="600" step="1"{{if err $e "renewal_months"}} aria-invalid="true"{{end}}>
+<small>{{.L.T "document.renewal_help"}}</small>
+{{template "field-error" (.L.T (err $e "renewal_months"))}}
+</label>
+</fieldset>
+
+<fieldset>
+<legend>{{.L.T "document.more"}}</legend>
+<label>{{.L.T "field.reference"}}
+<input type="text" name="reference" value="{{$f.Reference}}" maxlength="500" placeholder="{{.L.T "document.reference_placeholder"}}"{{if err $e "reference"}} aria-invalid="true"{{end}}>
+<small>{{.L.T "document.reference_help"}}</small>
+{{template "field-error" (.L.T (err $e "reference"))}}
+</label>
+<label>{{.L.T "field.notes"}}
+<textarea name="notes" rows="4" maxlength="4000"{{if err $e "notes"}} aria-invalid="true"{{end}}>{{$f.Notes}}</textarea>
+{{template "field-error" (.L.T (err $e "notes"))}}
+</label>
+<label class="check"><input type="checkbox" name="confidential" role="switch"{{if $f.Confidential}} checked{{end}}{{if err $e "confidential"}} aria-invalid="true"{{end}}> {{.L.T "field.confidential"}}</label>
+<small class="block">{{.L.T "document.confidential_help"}}</small>
+{{template "field-error" (.L.T (err $e "confidential"))}}
+</fieldset>
+
+<div class="form-actions">
+<button type="submit">{{.L.T "common.save"}}</button>
+<a href="{{if $d.IsNew}}/documents{{else}}/documents/{{$f.ID}}{{end}}" role="button" class="secondary outline">{{.L.T "common.cancel"}}</a>
+</div>
+</form>
+{{end}}

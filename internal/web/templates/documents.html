@@ -1,0 +1,41 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head">
+<h1>{{.L.T "nav.documents"}}</h1>
+{{if .CanCreate}}<a href="/documents/new" role="button">{{.L.T "document.new"}}</a>{{end}}
+</div>
+<form method="get" action="/documents" class="filters" role="search"
+ hx-get="/documents" hx-target="#document-rows" hx-trigger="input changed delay:300ms from:find input[name=q], change" hx-sync="this:replace">
+<input type="search" name="q" value="{{$d.Filter.Q}}" placeholder="{{.L.T "filter.search_placeholder"}}" aria-label="{{.L.T "filter.search"}}" maxlength="200">
+<select name="category" aria-label="{{.L.T "field.category"}}">
+<option value="">{{.L.T "filter.all_categories"}}</option>
+{{range $d.Categories}}<option value="{{.ID}}"{{if eq .ID $d.Filter.CategoryID}} selected{{end}}>{{.Name}}</option>{{end}}
+</select>
+<select name="responsible" aria-label="{{.L.T "field.responsible"}}">
+<option value="">{{.L.T "filter.all_people"}}</option>
+{{range $d.Users}}<option value="{{.ID}}"{{if eq .ID $d.Filter.ResponsibleID}} selected{{end}}>{{.Name}}</option>{{end}}
+</select>
+<select name="status" aria-label="{{.L.T "field.status"}}">
+<option value="">{{.L.T "filter.all_statuses"}}</option>
+{{range $d.Statuses}}<option value="{{.}}"{{if eq (printf "%s" .) $d.Filter.Status}} selected{{end}}>{{$.L.Status .}}</option>{{end}}
+</select>
+<label class="check"><input type="checkbox" name="archived" value="1"{{if $d.Filter.Archived}} checked{{end}}> {{.L.T "filter.archived"}}</label>
+<noscript><button type="submit">{{.L.T "filter.apply"}}</button></noscript>
+</form>
+<div id="document-rows" aria-live="polite">
+{{template "document-rows" .}}
+</div>
+{{end}}
+
+{{define "document-rows"}}
+{{$d := .Data}}
+<div class="list-meta">
+<span>{{.L.N "documents.count" (len $d.Documents)}}</span>
+<span class="exports">{{.L.T "export.title"}}: <a href="{{printf "/export/documents.csv?%s" $d.Query}}" download>CSV</a> · <a href="{{printf "/export/documents.pdf?%s" $d.Query}}" download>PDF</a></span>
+</div>
+{{if $d.Documents}}
+{{template "doc-table" (docs . $d.Documents)}}
+{{else}}
+<p class="empty-line">{{.L.T "documents.none"}}</p>
+{{end}}
+{{end}}

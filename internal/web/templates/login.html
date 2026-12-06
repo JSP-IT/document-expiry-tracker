@@ -1,0 +1,24 @@
+{{define "content"}}
+<article class="narrow">
+<header>
+<h1>{{.L.T "login.title"}}</h1>
+<p class="muted">{{.L.T "login.intro"}}</p>
+</header>
+<form method="post" action="/login">
+<input type="hidden" name="next" value="{{.Data.Next}}">
+<label>{{.L.T "field.email"}}
+<input type="email" name="email" value="{{.Data.Email}}" autocomplete="username" maxlength="254" required autofocus>
+</label>
+<label>{{.L.T "field.password"}}
+<input type="password" name="password" autocomplete="current-password" maxlength="800" required>
+</label>
+<button type="submit">{{.L.T "login.submit"}}</button>
+</form>
+<footer>
+<form method="post" action="/language" class="lang-switch">
+<span class="muted">{{.L.T "field.language"}}:</span>
+{{range languages}}<button type="submit" name="lang" value="{{.}}" class="link"{{if eq . $.L.Lang}} aria-current="true"{{end}}>{{$.L.T (printf "lang.%s" .)}}</button>{{end}}
+</form>
+</footer>
+</article>
+{{end}}

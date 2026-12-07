@@ -59,6 +59,13 @@ var en = map[string]string{
 	"user.sso_managed":   "People are added and removed in the single sign-on service.",
 	"user.role_sso_help": "Set by single sign-on: the next sign-in replaces a change made here.",
 
+	"feed.expires":         "Expires: %s",
+	"feed.reminder":        "Reminder: %s",
+	"feed.reminder_detail": "Expiry date %s, %s",
+	"feed.renewed":         "Renewed: %s",
+	"feed.renewed_detail":  "Valid until %s",
+	"feed.renewed_by":      "Valid until %s, recorded by %s",
+
 	"field.title":            "Document",
 	"field.category":         "Category",
 	"field.identifier":       "Number or identifier",
@@ -350,6 +357,13 @@ var fi = map[string]string{
 	"account.sso_note":   "Kirjaudut kertakirjautumisella. Vaihda salasanasi ja muut kirjautumistietosi siellä.",
 	"user.sso_managed":   "Käyttäjät lisätään ja poistetaan kertakirjautumispalvelussa.",
 	"user.role_sso_help": "Kertakirjautuminen määrää roolin: seuraava kirjautuminen korvaa tässä tehdyn muutoksen.",
+
+	"feed.expires":         "Päättyy: %s",
+	"feed.reminder":        "Muistutus: %s",
+	"feed.reminder_detail": "Päättymispäivä %s, %s",
+	"feed.renewed":         "Uusittu: %s",
+	"feed.renewed_detail":  "Voimassa %s asti",
+	"feed.renewed_by":      "Voimassa %s asti, kirjasi %s",
 
 	"field.title":            "Asiakirja",
 	"field.category":         "Luokka",

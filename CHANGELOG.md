@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+### Added
+
+- `GET /api/suite/feed`: the day's items and today's activity for the JSP Business Suite dashboard feed.
+- The feed lists the documents that expire on the day, the reminders the person gets on the day and the renewals
+  recorded during the day so far, with who recorded them, limited to the documents the person may see.
+
 ## [0.2.2] - 2026-12-06
 
 ### Changed
@@ -78,7 +86,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.1.0...v0.2.0

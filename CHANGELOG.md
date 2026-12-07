@@ -12,6 +12,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - `GET /api/suite/agenda`: the feed's expiries and reminders for every day of a range, for the suite's calendars.
 - `GET`, `POST` and `DELETE /api/suite/demo`: marked example data that JSP Business Suite adds and removes again.
+  The reminder scheduler never sends email about demo documents, to anyone.
 
 ### Fixed
 

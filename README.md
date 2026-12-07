@@ -273,7 +273,8 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (s
   demo data in the database. `DELETE /api/suite/demo` removes those rows and nothing else; a real document that
   refers to them loses the reference (its demo category or responsible person). Posting again replaces the demo
   data with a fresh set, and `GET /api/suite/demo` tells whether it is there. Adding and removing need the `admin`
-  role, reading any role.
+  role, reading any role. Demo documents never cause reminder emails, to anyone; the suite's summary, feed and
+  agenda show them like other documents.
 
 ## Email (SMTP)
 

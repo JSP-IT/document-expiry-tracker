@@ -1,16 +1,22 @@
 package web
 
 import (
+	"cmp"
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/JSP-IT/document-expiry-tracker/internal/auth"
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
+	"github.com/JSP-IT/document-expiry-tracker/internal/reminders"
 	"github.com/JSP-IT/document-expiry-tracker/internal/sso"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
 )
@@ -172,37 +178,64 @@ type summaryResponse struct {
 	Items    []summaryItem `json:"items"`
 }
 
-func (s *Server) suiteSummary(w http.ResponseWriter, r *http.Request) {
+// suiteApp is the tracker's name in the suite's answers.
+const suiteApp = "document-expiry-tracker"
+
+// suiteUser checks a suite request: single sign-on must be on and the bearer access token valid for a person with
+// a role and an active user. It returns the user and the localizer for Accept-Language; on failure it has written
+// the answer (404, 401, 403, 503 or 500).
+func (s *Server) suiteUser(w http.ResponseWriter, r *http.Request) (store.User, i18n.Localizer, bool) {
 	if s.cfg.SSO == nil {
 		http.NotFound(w, r)
-		return
+		return store.User{}, i18n.Localizer{}, false
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || strings.TrimSpace(raw) == "" {
 		s.bearerError(w, http.StatusUnauthorized, "missing bearer token")
-		return
+		return store.User{}, i18n.Localizer{}, false
 	}
 	claims, err := s.cfg.SSO.VerifyAccessToken(r.Context(), strings.TrimSpace(raw))
 	if err != nil {
 		if errors.Is(err, sso.ErrUnavailable) {
 			http.Error(w, "single sign-on provider is not reachable", http.StatusServiceUnavailable)
-			return
+			return store.User{}, i18n.Localizer{}, false
 		}
 		s.bearerError(w, http.StatusUnauthorized, "invalid token")
-		return
+		return store.User{}, i18n.Localizer{}, false
 	}
 	user, status, key := s.linkIdentity(r, claims)
 	if key != "" {
 		if status == http.StatusInternalServerError {
 			http.Error(w, "internal error", status)
-			return
+			return store.User{}, i18n.Localizer{}, false
 		}
 		http.Error(w, "no access", http.StatusForbidden)
+		return store.User{}, i18n.Localizer{}, false
+	}
+	return user, i18n.For(i18n.Pick(r.Header.Get("Accept-Language"), s.cfg.DefaultLang)), true
+}
+
+// suiteURL returns the absolute address of a page under the public base URL, or "" without one.
+func (s *Server) suiteURL(path string) string {
+	base := strings.TrimRight(s.cfg.BaseURL, "/")
+	if base == "" {
+		return ""
+	}
+	return base + path
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (s *Server) suiteSummary(w http.ResponseWriter, r *http.Request) {
+	user, l, ok := s.suiteUser(w, r)
+	if !ok {
 		return
 	}
-	lang := i18n.Pick(r.Header.Get("Accept-Language"), s.cfg.DefaultLang)
-	l := i18n.For(lang)
 	today := s.today()
 	docs, err := s.store.Documents(r.Context(), store.Filter{Today: today}, auth.ViewerOf(user))
 	if err != nil {
@@ -222,29 +255,204 @@ func (s *Server) suiteSummary(w http.ResponseWriter, r *http.Request) {
 			mine++
 		}
 	}
-	base := strings.TrimRight(s.cfg.BaseURL, "/")
 	tone := func(n int, t string) string {
 		if n == 0 {
 			return "neutral"
 		}
 		return t
 	}
-	resp := summaryResponse{Contract: 1, App: "document-expiry-tracker", Items: []summaryItem{
+	writeJSON(w, http.StatusOK, summaryResponse{Contract: 1, App: suiteApp, Items: []summaryItem{
 		{ID: "expired", Label: l.T("summary.expired"), Value: expired, Tone: tone(expired, "danger"),
-			URL: base + "/documents?status=" + string(domain.StatusExpired)},
+			URL: s.suiteURL("/documents?status=" + string(domain.StatusExpired))},
 		{ID: "expiring_soon", Label: l.T("summary.expiring"), Value: expiring, Tone: tone(expiring, "warning"),
-			URL: base + "/documents?status=" + string(domain.StatusExpiring)},
+			URL: s.suiteURL("/documents?status=" + string(domain.StatusExpiring))},
 		{ID: "mine_attention", Label: l.T("summary.mine"), Value: mine, Tone: tone(mine, "warning"),
-			URL: base + "/documents?responsible=" + strconv.FormatInt(user.ID, 10)},
-		{ID: "total", Label: l.T("summary.total"), Value: len(docs), Tone: "neutral", URL: base + "/documents"},
-	}}
-	if base == "" {
-		for i := range resp.Items {
-			resp.Items[i].URL = ""
+			URL: s.suiteURL("/documents?responsible=" + strconv.FormatInt(user.ID, 10))},
+		{ID: "total", Label: l.T("summary.total"), Value: len(docs), Tone: "neutral", URL: s.suiteURL("/documents")},
+	}})
+}
+
+// --- feed for the JSP Business Suite dashboard's "Today" list (integration contract 1) ---
+
+type feedItem struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"` // "agenda" or "activity"
+	Time   string `json:"time"`
+	End    string `json:"end,omitempty"`
+	AllDay bool   `json:"allDay"`
+	Title  string `json:"title"`
+	Detail string `json:"detail,omitempty"`
+	Tone   string `json:"tone"`
+	URL    string `json:"url"`
+}
+
+type feedResponse struct {
+	Contract int        `json:"contract"`
+	App      string     `json:"app"`
+	Date     string     `json:"date"`
+	Items    []feedItem `json:"items"`
+}
+
+// Limits of the feed (in items and characters).
+const (
+	maxFeedItems  = 50
+	maxFeedTitle  = 160
+	maxFeedDetail = 200
+)
+
+// Importance of feed items, the most important first: when there are more than maxFeedItems, the least important
+// are left out.
+const (
+	feedOwnExpiry = iota // a document the person is responsible for expires
+	feedReminder         // a reminder the person gets falls on the day
+	feedExpiry           // another document the person can see expires
+	feedActivity         // a renewal was recorded
+)
+
+// suiteFeed lists what is on the person's day: documents that expire on the day (danger) and reminders the person
+// gets on the day (warning), and the renewals recorded during the day up to now (good). Only documents the person
+// may see are included.
+func (s *Server) suiteFeed(w http.ResponseWriter, r *http.Request) {
+	user, l, ok := s.suiteUser(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	loc := s.cfg.Location
+	if tz := q.Get("tz"); tz != "" {
+		z, err := time.LoadLocation(tz)
+		if err != nil || tz == "Local" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid tz: use an IANA time zone such as Europe/Helsinki"})
+			return
+		}
+		loc = z
+	}
+	day := domain.DateOf(s.Now(), loc)
+	if ds := q.Get("date"); ds != "" {
+		d, err := domain.ParseDate(ds)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid date: use YYYY-MM-DD"})
+			return
+		}
+		day = d
+	}
+	items, err := s.feedItems(r.Context(), user, l, day, loc)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, feedResponse{Contract: 1, App: suiteApp, Date: day.String(), Items: items})
+}
+
+type rankedFeedItem struct {
+	feedItem
+	rank int
+	at   time.Time
+}
+
+func (s *Server) feedItems(ctx context.Context, user store.User, l i18n.Localizer, day domain.Date, loc *time.Location) ([]feedItem, error) {
+	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
+	end := time.Date(day.Year(), day.Month(), day.Day()+1, 0, 0, 0, 0, loc)
+	viewer := auth.ViewerOf(user)
+	var out []rankedFeedItem
+	agenda := func(id string, rank int, tone, title, detail string, docID int64) {
+		out = append(out, rankedFeedItem{rank: rank, at: start, feedItem: feedItem{ID: id, Kind: "agenda",
+			Time: start.Format(time.RFC3339), AllDay: true, Title: clip(title, maxFeedTitle), Detail: clip(detail, maxFeedDetail),
+			Tone: tone, URL: s.suiteURL("/documents/" + strconv.FormatInt(docID, 10))}})
+	}
+
+	// Reminders come at most MaxReminderDays before the expiry date.
+	docs, err := s.store.Documents(ctx, store.Filter{Today: day, From: day, To: day.AddDays(domain.MaxReminderDays)}, viewer)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range docs {
+		if !auth.CanView(user, d) {
+			continue
+		}
+		id := strconv.FormatInt(d.ID, 10)
+		if d.ExpiryDate.Equal(day) {
+			rank := feedExpiry
+			if d.ResponsibleID == user.ID {
+				rank = feedOwnExpiry
+			}
+			var detail []string
+			if d.Owner != "" {
+				detail = append(detail, l.T("field.owner")+": "+d.Owner)
+			}
+			if d.ResponsibleName != "" {
+				detail = append(detail, l.T("field.responsible")+": "+d.ResponsibleName)
+			}
+			agenda("expiry:"+id, rank, "danger", l.T("feed.expires", d.Title), strings.Join(detail, " · "), d.ID)
+		}
+		if !remindedOf(user, d) {
+			continue
+		}
+		for _, step := range d.ReminderDays {
+			// Step 0 is the expiry day itself, which is listed above.
+			if step > 0 && d.ExpiryDate.AddDays(-step).Equal(day) {
+				agenda("reminder:"+id+":"+strconv.Itoa(step), feedReminder, "warning", l.T("feed.reminder", d.Title),
+					l.T("feed.reminder_detail", l.Date(d.ExpiryDate), l.DaysLeft(step)), d.ID)
+			}
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(resp)
+
+	// Renewals recorded during the day, up to now.
+	now := s.Now()
+	if now.After(start) {
+		renewals, titles, err := s.store.RenewalsRecorded(ctx, start, end, viewer)
+		if err != nil {
+			return nil, err
+		}
+		for _, rn := range renewals {
+			if rn.CreatedAt.After(now) {
+				continue
+			}
+			detail := l.T("feed.renewed_detail", l.Date(rn.NewExpiryDate))
+			if rn.RenewedBy != "" {
+				detail = l.T("feed.renewed_by", l.Date(rn.NewExpiryDate), rn.RenewedBy)
+			}
+			out = append(out, rankedFeedItem{rank: feedActivity, at: rn.CreatedAt, feedItem: feedItem{
+				ID: "renewal:" + strconv.FormatInt(rn.ID, 10), Kind: "activity", Time: rn.CreatedAt.In(loc).Format(time.RFC3339),
+				Title: clip(l.T("feed.renewed", titles[rn.DocumentID]), maxFeedTitle), Detail: clip(detail, maxFeedDetail),
+				Tone: "good", URL: s.suiteURL("/documents/" + strconv.FormatInt(rn.DocumentID, 10))}})
+		}
+	}
+
+	// Keep the most important items, then order them by time (the most important first at the same time).
+	slices.SortStableFunc(out, func(a, b rankedFeedItem) int { return cmp.Or(cmp.Compare(a.rank, b.rank), a.at.Compare(b.at)) })
+	if len(out) > maxFeedItems {
+		out = out[:maxFeedItems]
+	}
+	slices.SortStableFunc(out, func(a, b rankedFeedItem) int { return a.at.Compare(b.at) })
+	items := make([]feedItem, len(out))
+	for i, it := range out {
+		items[i] = it.feedItem
+	}
+	return items, nil
+}
+
+// remindedOf reports whether u gets the reminders of d, like the scheduler sends them: as its responsible person,
+// as one of its other recipients, or as an administrator when it has neither.
+func remindedOf(u store.User, d store.Document) bool {
+	if d.ResponsibleID == u.ID {
+		return true
+	}
+	extra := reminders.SplitAddresses(d.ExtraRecipients)
+	for _, a := range extra {
+		if strings.EqualFold(a, u.Email) {
+			return true
+		}
+	}
+	return u.Role == store.RoleAdmin && d.ResponsibleID == 0 && len(extra) == 0
+}
+
+// clip shortens s to at most n characters, ending it with an ellipsis when it was cut.
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n-1]) + "…"
 }
 
 func (s *Server) bearerError(w http.ResponseWriter, status int, msg string) {

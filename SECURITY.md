@@ -13,7 +13,8 @@ We aim to acknowledge reports within 5 business days and will agree on a fix and
 
 | Version | Supported |
 | --- | --- |
-| 0.2.x | Yes |
+| 0.3.x | Yes |
+| 0.2.x | No |
 | 0.1.x | No |
 
 ## Scope
@@ -34,8 +35,8 @@ information disclosure in error messages or logs, and denial of service through 
 - **Single sign-on:** OpenID Connect authorization code flow with PKCE (S256), `state` and `nonce`. The ID token's
   signature, issuer, audience, expiry and nonce are checked. People are linked by the provider's subject, or by an
   email address only when the provider marks it verified and the user is not linked to another subject yet. The role
-  comes only from the tracker's own client roles. The summary endpoint accepts only access tokens from the configured
-  issuer whose audience includes the tracker's client, and counts only what that person may see.
+  comes only from the tracker's own client roles. The summary and feed endpoints accept only access tokens from the
+  configured issuer whose audience includes the tracker's client, and count or list only what that person may see.
 - **Sessions:** 256-bit random tokens, stored only as SHA-256 hashes, in an `HttpOnly`, `SameSite=Lax` cookie
   (`Secure` and `__Host-` prefixed when `COOKIE_SECURE=true`), ended after `SESSION_IDLE_HOURS` without activity and
   after `SESSION_MAX_DAYS` in any case. Changing a password, an administrator setting a new one or deactivating a

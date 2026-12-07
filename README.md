@@ -17,7 +17,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.2.2.** Version 0.2 adds single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.3.0.** Version 0.3 adds the day's items to the [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard feed; version 0.2 added single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -97,7 +97,7 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.2.2`, or `0.2` for the latest 0.2 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.3.0`, or `0.3` for the latest 0.3 release).
 
 ### Demo data
 
@@ -227,7 +227,8 @@ document confidential only when they are its responsible person, so that they do
 
 The tracker can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any
 other standard provider. In [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
-you: one sign-in for all the suite's apps, and the suite dashboard shows the tracker's numbers.
+you: one sign-in for all the suite's apps, and the suite dashboard shows the tracker's numbers and the day's
+expiries, reminders and renewals.
 
 Register the tracker at the provider as a confidential client with:
 
@@ -253,6 +254,11 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (s
   documents expiring soon, documents that need the person's attention and all documents, counted with the
   person's own permissions. It accepts only the provider's access tokens whose audience includes the tracker's
   client. See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
+- **Suite feed.** `GET /api/suite/feed?date=YYYY-MM-DD&tz=Europe/Helsinki` gives the suite dashboard's "Today" list
+  for the day (by default today in the tracker's time zone): the documents that expire on the day, the reminders
+  the person gets on the day (as the responsible person, as another recipient, or as an administrator for documents
+  without recipients), and the renewals recorded during the day so far, with who recorded them. Only documents the
+  person may see are included, at most 50 items. It works like the summary: the same tokens, roles and languages.
 
 ## Email (SMTP)
 
@@ -322,8 +328,8 @@ take a backup before upgrading.
 ## Security
 
 - Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
-  signature, issuer, audience, expiry and nonce. The summary endpoint accepts only signed access tokens for the
-  tracker's client.
+  signature, issuer, audience, expiry and nonce. The summary and feed endpoints accept only signed access tokens
+  for the tracker's client.
 - Passwords are hashed with Argon2id. Five failed sign-ins from one address or for one account block sign-in for 15
   minutes; unknown addresses take as long to check as known ones.
 - Sessions are random tokens stored only as hashes, in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and

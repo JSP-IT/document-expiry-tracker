@@ -22,9 +22,11 @@ type Document struct {
 	Owner           string // whom or what the document is for: a person, a machine, a site, the company
 	ResponsibleID   int64  // the user who takes care of the renewal and gets the reminders; 0: none
 	ResponsibleName string
-	Issuer          string
-	IssueDate       domain.Date
-	ExpiryDate      domain.Date
+	// ResponsibleActive tells whether the responsible user is active; reminders go only to active users.
+	ResponsibleActive bool
+	Issuer            string
+	IssueDate         domain.Date
+	ExpiryDate        domain.Date
 	// OwnReminderDays and OwnRenewalMonths are the document's own settings; nil means the category's.
 	OwnReminderDays  []int
 	OwnRenewalMonths *int
@@ -66,7 +68,7 @@ func (v Viewer) clause() (string, []any) {
 }
 
 const documentSelect = `SELECT d.id, d.title, COALESCE(d.category_id, 0), COALESCE(c.name, ''), d.identifier, d.owner,
-	COALESCE(d.responsible_user_id, 0), COALESCE(u.name, ''), d.issuer, COALESCE(d.issue_date, ''), COALESCE(d.expiry_date, ''),
+	COALESCE(d.responsible_user_id, 0), COALESCE(u.name, ''), COALESCE(u.active, 0), d.issuer, COALESCE(d.issue_date, ''), COALESCE(d.expiry_date, ''),
 	d.reminder_days, d.renewal_months, COALESCE(c.reminder_days, '30'), COALESCE(c.renewal_months, 0),
 	d.reference, d.notes, d.extra_recipients, d.confidential, d.archived, d.created_at, d.updated_at
 	FROM documents d
@@ -81,7 +83,7 @@ func scanDocument(row interface{ Scan(...any) error }) (Document, error) {
 	var catMonths int
 	var created, updated sql.NullString
 	err := row.Scan(&d.ID, &d.Title, &d.CategoryID, &d.CategoryName, &d.Identifier, &d.Owner, &d.ResponsibleID, &d.ResponsibleName,
-		&d.Issuer, &issue, &expiry, &ownDays, &ownMonths, &catDays, &catMonths,
+		&d.ResponsibleActive, &d.Issuer, &issue, &expiry, &ownDays, &ownMonths, &catDays, &catMonths,
 		&d.Reference, &d.Notes, &d.ExtraRecipients, &d.Confidential, &d.Archived, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound

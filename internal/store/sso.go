@@ -30,7 +30,8 @@ var (
 // role up to date:
 //
 //  1. the user linked to the subject;
-//  2. otherwise the user with the email address, if the provider has verified it (the user gets linked);
+//  2. otherwise the user with the email address, if the provider has verified it (the user gets linked); made-up
+//     demo users are never linked;
 //  3. otherwise a new user without a password.
 //
 // The provider decides the role, so the last-administrator check of UpdateUser does not apply. A deactivated
@@ -69,9 +70,13 @@ func (s *Store) LinkIdentity(ctx context.Context, id Identity) (User, error) {
 			return err
 		}
 		var subject sql.NullString
-		err = tx.QueryRowContext(ctx, "SELECT id, oidc_subject FROM users WHERE email = ?", id.Email).Scan(&userID, &subject)
+		var demo bool
+		err = tx.QueryRowContext(ctx, "SELECT id, oidc_subject, demo FROM users WHERE email = ?", id.Email).Scan(&userID, &subject, &demo)
 		switch {
 		case err == nil:
+			if demo {
+				return ErrDemoUser
+			}
 			if subject.Valid && subject.String != "" {
 				return ErrEmailLinked
 			}

@@ -6,6 +6,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+### Added
+
+- `GET /api/suite/agenda`: the feed's expiries and reminders for every day of a range, for the suite's calendars.
+- `GET`, `POST` and `DELETE /api/suite/demo`: marked example data that JSP Business Suite adds and removes again.
+
+### Fixed
+
+- The suite feed shows administrators the reminders of documents whose responsible user is deactivated: the
+  administrators get those reminders by email.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
@@ -86,7 +98,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.0...v0.2.1

@@ -147,6 +147,7 @@ func TestSSOSignInRefusals(t *testing.T) {
 func TestSSOOnlyTurnsOffPasswords(t *testing.T) {
 	e, _ := newSSOEnv(t, false)
 	c := e.anonymous()
+	c.get("/login") // goes straight to single sign-on; the second visit within a minute shows the page
 	_, body := c.get("/login")
 	if strings.Contains(body, `name="password"`) || !strings.Contains(body, "Sign in with JSP Business Suite") {
 		t.Error("the sign-in page should only offer single sign-on")
@@ -203,6 +204,88 @@ func TestSSOOnlyHidesUserAndPasswordManagement(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, p.URL+"/logout?") || !strings.Contains(loc, "id_token_hint=") ||
 		!strings.Contains(loc, url.QueryEscape("http://documents.example.test/")) {
 		t.Errorf("sign-out: status %d, location %q", resp.StatusCode, loc)
+	}
+}
+
+// ssoStart returns the next page of a redirect to the start of single sign-on, and fails for any other answer.
+func ssoStart(t *testing.T, resp *http.Response) string {
+	t.Helper()
+	loc, err := url.Parse(resp.Header.Get("Location"))
+	if resp.StatusCode != http.StatusSeeOther || err != nil || loc.Path != "/auth/oidc/login" {
+		t.Fatalf("status %d, location %q: want a redirect to single sign-on", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	return loc.Query().Get("next")
+}
+
+func TestSSOOnlyGoesStraightToSignIn(t *testing.T) {
+	e, p := newSSOEnv(t, false)
+	button := "Sign in with JSP Business Suite"
+
+	// The sign-in page goes to single sign-on and sets the loop guard.
+	c := e.anonymous()
+	resp, _ := c.get("/login")
+	if next := ssoStart(t, resp); next != "/" {
+		t.Errorf("next %q", next)
+	}
+	if sc := resp.Header.Get("Set-Cookie"); !strings.HasPrefix(sc, "det_sso_auto=1;") || !strings.Contains(sc, "Max-Age=60") ||
+		!strings.Contains(sc, "HttpOnly") || !strings.Contains(sc, "SameSite=Lax") || !strings.Contains(sc, "Path=/") {
+		t.Errorf("loop guard cookie %q", sc)
+	}
+	// Within a minute the page is shown instead.
+	if resp, body := c.get("/login"); resp.StatusCode != http.StatusOK || !strings.Contains(body, button) {
+		t.Errorf("with the loop guard: status %d", resp.StatusCode)
+	}
+
+	// A protected page ends at single sign-on with the page as next, and the provider is asked to sign in.
+	c = e.anonymous()
+	resp, _ = c.get("/documents?status=expired")
+	resp, _ = c.get(resp.Header.Get("Location"))
+	if next := ssoStart(t, resp); next != "/documents?status=expired" {
+		t.Errorf("next %q", next)
+	}
+	if resp, _ = c.get(resp.Header.Get("Location")); !strings.HasPrefix(resp.Header.Get("Location"), p.URL+"/auth?") {
+		t.Errorf("single sign-on start: location %q", resp.Header.Get("Location"))
+	}
+
+	// An unsafe next falls back to the start page.
+	for _, next := range []string{"//evil.example", "https://evil.example", "/\\evil.example"} {
+		resp, _ := e.anonymous().get("/login?next=" + url.QueryEscape(next))
+		if got := ssoStart(t, resp); got != "/" {
+			t.Errorf("next %q became %q", next, got)
+		}
+	}
+
+	// A page with a message stays.
+	for path, text := range map[string]string{"/login?error=sso": "Single sign-on did not succeed",
+		"/login?notice=signed_out": "You have signed out."} {
+		if resp, body := e.anonymous().get(path); resp.StatusCode != http.StatusOK || !strings.Contains(body, text) ||
+			!strings.Contains(body, button) {
+			t.Errorf("%s: status %d", path, resp.StatusCode)
+		}
+	}
+
+	// After signing out at the provider, which returns to the start page, the page shows the notice once.
+	c, _, _ = signIn(t, e, p, ssotest.Person("sub-out", "out@example.com", clientID, "viewer"))
+	_, body := c.get("/account")
+	c.csrf = csrfMeta.FindStringSubmatch(body)[1]
+	if resp := c.post("/logout", url.Values{}); !strings.HasPrefix(resp.Header.Get("Location"), p.URL+"/logout?") {
+		t.Fatalf("sign-out: location %q", resp.Header.Get("Location"))
+	}
+	resp, _ = c.get("/")
+	if resp.Header.Get("Location") != "/login" {
+		t.Fatalf("start page after sign-out: location %q", resp.Header.Get("Location"))
+	}
+	resp, body = c.get("/login", "Accept-Language", "fi")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "Olet kirjautunut ulos.") || !strings.Contains(body, "/auth/oidc/login") {
+		t.Errorf("after sign-out: status %d", resp.StatusCode)
+	}
+	resp, _ = c.get("/login")
+	ssoStart(t, resp)
+
+	// With password sign-in on, the page stays.
+	e2, _ := newSSOEnv(t, true)
+	if resp, body := e2.anonymous().get("/login"); resp.StatusCode != http.StatusOK || !strings.Contains(body, `name="password"`) {
+		t.Errorf("with password sign-in: status %d", resp.StatusCode)
 	}
 }
 

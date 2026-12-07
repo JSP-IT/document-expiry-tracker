@@ -31,11 +31,27 @@ func (s *Server) authInfo() authInfo {
 // localLogin tells whether password sign-in is on. It is always on without single sign-on.
 func (s *Server) localLogin() bool { return s.cfg.SSO == nil || !s.cfg.NoLocalLogin }
 
-func (s *Server) ssoCookieName() string {
+func (s *Server) ssoCookieName() string { return s.hostCookie("det_sso") }
+
+// Short-lived cookies for the sign-in page: the browser was just signed out at the provider, or was just sent to
+// single sign-on automatically.
+const (
+	signedOutCookie = "det_signed_out"
+	ssoAutoCookie   = "det_sso_auto"
+)
+
+// hostCookie gives a cookie name the __Host- prefix when cookies are Secure.
+func (s *Server) hostCookie(name string) string {
 	if s.cfg.CookieSecure {
-		return "__Host-det_sso"
+		return "__Host-" + name
 	}
-	return "det_sso"
+	return name
+}
+
+// setFlagCookie sets a flag cookie for maxAge seconds, or removes it when maxAge is negative.
+func (s *Server) setFlagCookie(w http.ResponseWriter, name string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: s.hostCookie(name), Value: "1", Path: "/", MaxAge: maxAge, HttpOnly: true,
+		Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
 }
 
 // ssoLogin starts single sign-on: authorization code flow with PKCE.

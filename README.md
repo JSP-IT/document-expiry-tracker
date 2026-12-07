@@ -17,7 +17,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.2.1.** Version 0.2 adds single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.2.2.** Version 0.2 adds single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -97,7 +97,7 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.2.1`, or `0.2` for the latest 0.2 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.2.2`, or `0.2` for the latest 0.2 release).
 
 ### Demo data
 
@@ -245,7 +245,9 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (s
   A user deactivated in the tracker stays out.
 - **Single sign-on only.** With `AUTH_LOCAL_LOGIN=false` there is no password sign-in: people, passwords and
   roles are managed at the provider, and the tracker needs no `ADMIN_EMAIL` or `ADMIN_PASSWORD`. The first person
-  with the `admin` role administers the tracker.
+  with the `admin` role administers the tracker. The sign-in page then goes straight to the provider, so a person
+  who is already signed in there gets in without a click. It stays, with the sign-in button, when it has a message
+  to show, such as a sign-in error or the notice after signing out.
 - **Signing out** also ends the session at the provider.
 - **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the numbers of expired documents,
   documents expiring soon, documents that need the person's attention and all documents, counted with the

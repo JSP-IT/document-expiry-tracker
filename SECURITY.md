@@ -13,7 +13,8 @@ We aim to acknowledge reports within 5 business days and will agree on a fix and
 
 | Version | Supported |
 | --- | --- |
-| 0.3.x | Yes |
+| 0.4.x | Yes |
+| 0.3.x | No |
 | 0.2.x | No |
 | 0.1.x | No |
 
@@ -34,15 +35,18 @@ information disclosure in error messages or logs, and denial of service through 
   account; unknown accounts take as long to check as known ones and get the same answer.
 - **Single sign-on:** OpenID Connect authorization code flow with PKCE (S256), `state` and `nonce`. The ID token's
   signature, issuer, audience, expiry and nonce are checked. People are linked by the provider's subject, or by an
-  email address only when the provider marks it verified and the user is not linked to another subject yet. The role
-  comes only from the tracker's own client roles. The summary and feed endpoints accept only access tokens from the
-  configured issuer whose audience includes the tracker's client, and count or list only what that person may see.
+  email address only when the provider marks it verified and the user is not linked to another subject yet (never
+  to a made-up demo user). The role comes only from the tracker's own client roles. The suite endpoints (summary,
+  feed, agenda and demo data) accept only access tokens from the configured issuer whose audience includes the
+  tracker's client, and count or list only what that person may see. Only the `admin` role may add or remove demo
+  data.
 - **Sessions:** 256-bit random tokens, stored only as SHA-256 hashes, in an `HttpOnly`, `SameSite=Lax` cookie
   (`Secure` and `__Host-` prefixed when `COOKIE_SECURE=true`), ended after `SESSION_IDLE_HOURS` without activity and
   after `SESSION_MAX_DAYS` in any case. Changing a password, an administrator setting a new one or deactivating a
   user ends the user's other sessions.
 - **CSRF:** every state-changing request needs the session's CSRF token (form field or `X-CSRF-Token` header for
-  htmx), and requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` are refused.
+  htmx), and requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` are refused. The suite's demo data
+  endpoint is the exception: it accepts only a bearer token, never the session cookie.
 - **Authorization:** checked on the server for every action. Confidential documents are filtered in the database
   queries for everyone except administrators and the responsible person, and they answer "not found" to others.
   Reminder emails name them only as "a confidential document".

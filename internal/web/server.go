@@ -118,6 +118,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /auth/oidc/callback", s.ssoCallback)
 	mux.HandleFunc("GET /api/suite/summary", s.suiteSummary)
 	mux.HandleFunc("GET /api/suite/feed", s.suiteFeed)
+	mux.HandleFunc("GET /api/suite/agenda", s.suiteAgenda)
+	mux.HandleFunc("GET /api/suite/demo", s.suiteDemo)
+	mux.HandleFunc("POST /api/suite/demo", s.suiteDemo)
+	mux.HandleFunc("DELETE /api/suite/demo", s.suiteDemo)
 
 	authed := func(pattern string, h func(http.ResponseWriter, *http.Request, *request)) {
 		mux.Handle(pattern, s.requireUser(h))
@@ -213,10 +217,11 @@ func sessionOf(r *http.Request) (store.Session, bool) {
 }
 
 // checkCSRF rejects state-changing requests without the session's CSRF token (form field or htmx header) or
-// from another origin.
+// from another origin. The suite's demo endpoint is left alone: it accepts only a bearer token, never the session
+// cookie, so another site cannot make a browser use it with the person's rights.
 func (s *Server) checkCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == "/api/suite/demo" {
 			next.ServeHTTP(w, r)
 			return
 		}

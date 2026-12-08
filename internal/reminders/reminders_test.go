@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/JSP-IT/document-expiry-tracker/internal/demo"
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
 )
@@ -332,6 +333,54 @@ func TestSchedulerSkipsArchivedAndInactive(t *testing.T) {
 	e.run(t)
 	if len(e.mail.msgs) != 1 || e.mail.msgs[0].To != "boss@example.com" {
 		t.Errorf("messages: %+v", e.mail.msgs)
+	}
+}
+
+func TestSchedulerNeverRemindsOfDemoDocuments(t *testing.T) {
+	e := newSchedEnv(t)
+	ctx := context.Background()
+	today := domain.DateOf(e.now, time.UTC)
+	// The suite's demo data, added by an active editor, has reminders due for that editor, for the administrators
+	// (documents of inactive demo people) and, here, for another address too.
+	data := demo.Suite("en", e.now, time.UTC)
+	data.Documents[0].Input.ExtraRecipients = "outside@example.com"
+	if _, err := e.st.ReplaceDemo(ctx, data, e.anna); err != nil {
+		t.Fatal(err)
+	}
+	real := e.add(t, store.DocumentInput{Title: "Real permit", ResponsibleID: e.anna, ExpiryDate: today.AddDays(3), OwnReminderDays: []int{7}})
+
+	res := e.run(t)
+	if res.Sent != 1 || res.Items != 1 || res.Skipped != 0 || len(e.mail.msgs) != 1 || e.mail.msgs[0].Subject != "Muistutus: Real permit päättyy 3 päivän päästä" {
+		t.Fatalf("run with demo data: %+v, %+v", res, e.mail.msgs)
+	}
+	// Nothing is claimed for the demo documents either, so nothing is sent later.
+	docs, err := e.st.Documents(ctx, store.Filter{}, store.Viewer{Admin: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var demoDocs int
+	for _, d := range docs {
+		deliveries, _ := e.st.Deliveries(ctx, d.ID)
+		if d.Demo {
+			demoDocs++
+			if len(deliveries) > 0 {
+				t.Errorf("demo document %q has deliveries: %+v", d.Title, deliveries)
+			}
+		} else if d.ID == real && len(deliveries) != 1 {
+			t.Errorf("real document has %d deliveries", len(deliveries))
+		}
+	}
+	if demoDocs == 0 {
+		t.Fatal("no demo documents")
+	}
+	for range 40 {
+		e.now = e.now.Add(24 * time.Hour)
+		e.run(t)
+	}
+	for _, m := range e.mail.msgs {
+		if !strings.Contains(m.Subject+m.Text, "Real permit") {
+			t.Errorf("email about demo data to %s: %q", m.To, m.Subject)
+		}
 	}
 }
 

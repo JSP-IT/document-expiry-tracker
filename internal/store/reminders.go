@@ -121,7 +121,7 @@ type ReminderTarget struct {
 }
 
 // ReminderTargets returns every current document with an expiry date, with its responsible person's address
-// when that person is active.
+// when that person is active. Demo documents are left out: example data never sends email to anyone.
 func (s *Store) ReminderTargets(ctx context.Context) ([]ReminderTarget, error) {
 	docs, err := s.Documents(ctx, Filter{}, Viewer{Admin: true})
 	if err != nil {
@@ -146,7 +146,7 @@ func (s *Store) ReminderTargets(ctx context.Context) ([]ReminderTarget, error) {
 	}
 	var out []ReminderTarget
 	for _, d := range docs {
-		if d.ExpiryDate.IsZero() {
+		if d.ExpiryDate.IsZero() || d.Demo {
 			continue
 		}
 		t := ReminderTarget{Document: d}

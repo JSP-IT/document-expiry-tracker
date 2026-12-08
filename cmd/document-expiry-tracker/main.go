@@ -179,7 +179,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 	}
 	c.ReminderEvery = time.Duration(number("REMINDER_INTERVAL_MINUTES", 60, 5, 24*60)) * time.Minute
 
-	// Single sign-on (JSP Business Suite integration contract 1).
+	// Single sign-on (JSP-IT Business Suite integration contract 1).
 	c.SSO.Issuer = strings.TrimRight(get("OIDC_ISSUER", ""), "/")
 	c.SSO.ClientID = get("OIDC_CLIENT_ID", "document-expiry-tracker")
 	c.SSOName = get("OIDC_PROVIDER_NAME", "")

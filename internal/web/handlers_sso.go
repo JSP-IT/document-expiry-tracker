@@ -27,7 +27,7 @@ type authInfo struct {
 	SSO          bool   // single sign-on is configured
 	LocalLogin   bool   // password sign-in is available
 	ProviderName string // name on the single sign-on button, or ""
-	SuiteURL     string // link back to JSP Business Suite, or ""
+	SuiteURL     string // link back to JSP-IT Business Suite, or ""
 }
 
 func (s *Server) authInfo() authInfo {
@@ -163,7 +163,7 @@ func (s *Server) ssoError(w http.ResponseWriter, r *http.Request, status int, ke
 	s.render(w, r, status, "error", p)
 }
 
-// --- summary for the JSP Business Suite dashboard (integration contract 1) ---
+// --- summary for the JSP-IT Business Suite dashboard (integration contract 1) ---
 
 type summaryItem struct {
 	ID    string `json:"id"`
@@ -273,7 +273,7 @@ func (s *Server) suiteSummary(w http.ResponseWriter, r *http.Request) {
 	}})
 }
 
-// --- feed for the JSP Business Suite dashboard's "Today" list (integration contract 1) ---
+// --- feed for the JSP-IT Business Suite dashboard's "Today" list (integration contract 1) ---
 
 type feedItem struct {
 	ID     string `json:"id"`
@@ -458,7 +458,7 @@ func (s *Server) feedItems(ctx context.Context, user store.User, l i18n.Localize
 	return items, nil
 }
 
-// --- agenda for calendars of JSP Business Suite (integration contract 1) ---
+// --- agenda for calendars of JSP-IT Business Suite (integration contract 1) ---
 
 type agendaResponse struct {
 	Contract int        `json:"contract"`
@@ -516,7 +516,7 @@ func (s *Server) suiteAgenda(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, agendaResponse{Contract: 1, App: suiteApp, From: from.String(), To: to.String(), Items: items})
 }
 
-// --- demo data for JSP Business Suite (integration contract 1) ---
+// --- demo data for JSP-IT Business Suite (integration contract 1) ---
 
 type demoStatus struct {
 	Present bool `json:"present"`

@@ -7,6 +7,8 @@
 ![htmx](https://img.shields.io/badge/htmx-2-3d72d7)
 ![SQLite](https://img.shields.io/badge/SQLite-embedded-003b57)
 
+> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: nine JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Document Expiry Tracker also works on its own, as described below.
+
 A self-hosted tracker for **documents that expire**: employee qualifications and cards, safety training,
 equipment inspections, business permits, insurance certificates and professional certifications. It shows what
 has **expired** or is **expiring soon**, sends **email reminders** before the expiry date, keeps a **renewal

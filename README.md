@@ -7,6 +7,8 @@
 ![htmx](https://img.shields.io/badge/htmx-2-3d72d7)
 ![SQLite](https://img.shields.io/badge/SQLite-embedded-003b57)
 
+> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: nine JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Document Expiry Tracker also works on its own, as described below.
+
 A self-hosted tracker for **documents that expire**: employee qualifications and cards, safety training,
 equipment inspections, business permits, insurance certificates and professional certifications. It shows what
 has **expired** or is **expiring soon**, sends **email reminders** before the expiry date, keeps a **renewal
@@ -17,7 +19,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.4.0.** Version 0.4 adds the agenda for the [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.4.1.** Version 0.4 adds the agenda for the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -31,7 +33,7 @@ telemetry; email reminders use your own SMTP server.
 - [How statuses and reminders work](#how-statuses-and-reminders-work)
 - [Renewals](#renewals)
 - [Roles and confidential documents](#roles-and-confidential-documents)
-- [Single sign-on and JSP Business Suite](#single-sign-on-and-jsp-business-suite)
+- [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite)
 - [Email (SMTP)](#email-smtp)
 - [Configuration](#configuration)
 - [Backup and restore](#backup-and-restore)
@@ -97,14 +99,14 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.4.0`, or `0.4` for the latest 0.4 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.4.1`, or `0.4` for the latest 0.4 release).
 
 ### Demo data
 
 Start with `DEMO_DATA=true` to add made-up people and 14 example documents in all states, with renewal history.
 Demo data is added only to a database without documents. The demo people (`maria@example.com`,
 `tom@example.com`, `vera@example.com`) cannot sign in until an administrator sets a password for them.
-In [JSP Business Suite](#single-sign-on-and-jsp-business-suite) an administrator adds and removes example data
+In [JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite) an administrator adds and removes example data
 from the suite instead.
 
 ```bash
@@ -225,10 +227,10 @@ A **confidential** document is visible only to the administrators and its respon
 other users' lists, calendar, overview and reports, and its page answers "not found" to them. An editor can make a
 document confidential only when they are its responsible person, so that they do not lose sight of it themselves.
 
-## Single sign-on and JSP Business Suite
+## Single sign-on and JSP-IT Business Suite
 
 The tracker can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any
-other standard provider. In [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
+other standard provider. In [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
 you: one sign-in for all the suite's apps, the suite dashboard shows the tracker's numbers and the day's
 expiries, reminders and renewals, and the suite's calendars show the expiries and reminders.
 
@@ -317,12 +319,12 @@ All settings are environment variables. A value can also be read from a file wit
 | `REMINDER_INTERVAL_MINUTES` | `60` | How often reminders are checked (5–1440). |
 | `DEMO_DATA` | `false` | Add the demo data to an empty database. Never in production. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `BASE_URL`. See [Single sign-on](#single-sign-on-and-jsp-business-suite). |
+| `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `BASE_URL`. See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
 | `OIDC_CLIENT_ID` | `document-expiry-tracker` | The tracker's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`). |
-| `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP Business Suite`. |
+| `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in and user and password management when single sign-on is on. |
-| `SUITE_URL` | – | Address of the JSP Business Suite dashboard, linked from the header. |
+| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the header. |
 
 Behind a reverse proxy, pass the original `Host` header (for example `proxy_set_header Host $host;` in nginx): the
 tracker refuses form posts whose `Origin` does not match it.

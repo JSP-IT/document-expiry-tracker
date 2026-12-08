@@ -38,7 +38,7 @@ type Document struct {
 	ExtraRecipients string // more reminder addresses, comma separated
 	Confidential    bool
 	Archived        bool
-	Demo            bool // example data of JSP Business Suite; never reminded by email
+	Demo            bool // example data of JSP-IT Business Suite; never reminded by email
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }

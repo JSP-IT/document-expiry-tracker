@@ -47,7 +47,7 @@ type Config struct {
 	NoLocalLogin bool
 	// SSOProviderName is shown on the single sign-on button; empty gives a generic text.
 	SSOProviderName string
-	// SuiteURL is the JSP Business Suite dashboard, linked from the header; empty hides the link.
+	// SuiteURL is the JSP-IT Business Suite dashboard, linked from the header; empty hides the link.
 	SuiteURL string
 }
 

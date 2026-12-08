@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-08
+
+### Changed
+
+- The suite is now called JSP-IT Business Suite: in the sign-in texts, the link back to the suite and the documentation.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
@@ -99,7 +105,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.1...v0.2.2

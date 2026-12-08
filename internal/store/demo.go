@@ -10,7 +10,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 )
 
-// Demo data is example content that JSP Business Suite adds and removes (POST and DELETE /api/suite/demo). Every
+// Demo data is example content that JSP-IT Business Suite adds and removes (POST and DELETE /api/suite/demo). Every
 // row it adds has demo = 1, so that removing it never touches real data.
 
 // DemoData is a set of example people, categories and documents.

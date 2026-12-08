@@ -13,7 +13,8 @@ We aim to acknowledge reports within 5 business days and will agree on a fix and
 
 | Version | Supported |
 | --- | --- |
-| 0.4.x | Yes |
+| 0.5.x | Yes |
+| 0.4.x | No |
 | 0.3.x | No |
 | 0.2.x | No |
 | 0.1.x | No |
@@ -37,16 +38,18 @@ information disclosure in error messages or logs, and denial of service through 
   signature, issuer, audience, expiry and nonce are checked. People are linked by the provider's subject, or by an
   email address only when the provider marks it verified and the user is not linked to another subject yet (never
   to a made-up demo user). The role comes only from the tracker's own client roles. The suite endpoints (summary,
-  feed, agenda and demo data) accept only access tokens from the configured issuer whose audience includes the
-  tracker's client, and count or list only what that person may see. Only the `admin` role may add or remove demo
-  data.
+  feed, agenda, demo data, export and import) accept only access tokens from the configured issuer whose audience
+  includes the tracker's client, and count or list only what that person may see. Only the `admin` role may add or
+  remove demo data, export everything or import. The export never contains passwords, sessions or single sign-on
+  subjects, and an import creates people without a password, with the lowest role, linked at their first single
+  sign-on by verified email address.
 - **Sessions:** 256-bit random tokens, stored only as SHA-256 hashes, in an `HttpOnly`, `SameSite=Lax` cookie
   (`Secure` and `__Host-` prefixed when `COOKIE_SECURE=true`), ended after `SESSION_IDLE_HOURS` without activity and
   after `SESSION_MAX_DAYS` in any case. Changing a password, an administrator setting a new one or deactivating a
   user ends the user's other sessions.
 - **CSRF:** every state-changing request needs the session's CSRF token (form field or `X-CSRF-Token` header for
   htmx), and requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` are refused. The suite's demo data
-  endpoint is the exception: it accepts only a bearer token, never the session cookie.
+  and import endpoints are the exception: they accept only a bearer token, never the session cookie.
 - **Authorization:** checked on the server for every action. Confidential documents are filtered in the database
   queries for everyone except administrators and the responsible person, and they answer "not found" to others.
   Reminder emails name them only as "a confidential document".

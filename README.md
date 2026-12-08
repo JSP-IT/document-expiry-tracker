@@ -19,7 +19,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.4.1.** Version 0.4 adds the agenda for the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.5.0.** Version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -99,7 +99,7 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.4.1`, or `0.4` for the latest 0.4 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.5.0`, or `0.5` for the latest 0.5 release).
 
 ### Demo data
 
@@ -277,6 +277,55 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (s
   data with a fresh set, and `GET /api/suite/demo` tells whether it is there. Adding and removing need the `admin`
   role, reading any role. Demo documents never cause reminder emails, to anyone; the suite's summary, feed and
   agenda show them like other documents.
+- **Suite export and import.** See [Moving to another suite installation](#moving-to-another-suite-installation).
+
+### Moving to another suite installation
+
+The suite moves an organization's data from one installation to another, for example from a hosted suite to its own
+server, with one export and one import: its dashboard gathers every app's export into one encrypted package and
+later feeds it to the apps of an empty installation. See the [JSP-IT Business Suite
+README](https://github.com/JSP-IT/jsp-business-suite#readme). For the tracker this is:
+
+- `GET /api/suite/export` answers everything the organization keeps in the tracker as one JSON document
+  (`format` `document-expiry-tracker-suite-export`, `formatVersion` 1). Example data, sessions, passwords and
+  single sign-on subjects are left out; a real record that refers to example data comes without the reference, as
+  if the example data had been removed.
+- `GET /api/suite/import` tells whether the tracker is empty: it has no documents, renewals or reminder log of its
+  own. People, the organization name, the categories and example data do not count, so a new tracker with its
+  default categories is empty. `blocking` counts what is in the way.
+- `POST /api/suite/import` with `{"contract": 1, "exportId": "…", "document": {…}, "urlRewrites": [{"from": "…",
+  "to": "…"}]}` stores the document in an empty tracker (409 `not_empty` otherwise), all or nothing in one
+  transaction, after checking all of it as the tracker's forms would (400 `invalid_document` or
+  `unsupported_format`). Example data is removed first. Records keep their IDs, so links to them keep working. Each
+  person is the user with the same email address (case-insensitive), or a new user without a password and with the
+  `viewer` role, who gets their role at their first single sign-on. The categories and the organization name are
+  replaced by the imported ones. `urlRewrites` change the start of document references that point to the old
+  suite's apps. The import sends no email, and the imported reminder log keeps reminders that were sent already
+  from going out again. The body may be up to 64 MiB.
+- Both need the `admin` role.
+
+The export's `data`, with dates as `YYYY-MM-DD` and times in UTC (RFC 3339); people are `ref`s to the export's
+`users` (`{"ref", "email", "name", "active", "prefs": {"language"}}`), sorted by ID:
+
+```json
+{
+  "settings": {"orgName": "Example Ltd"},
+  "categories": [{"id": 3, "name": "Equipment inspections", "description": "", "reminderDays": [30, 7, 0], "renewalMonths": 12}],
+  "documents": [{"id": 12, "title": "Forklift inspection", "categoryId": 3, "identifier": "INSP-1904", "owner": "Forklift 2",
+    "responsible": "u2", "issuer": "Inspection company", "issueDate": "2026-01-15", "expiryDate": "2027-01-15",
+    "reminderDays": null, "renewalMonths": null, "reference": "https://intranet.example.com/inspections/1904",
+    "notes": "", "extraRecipients": "maintenance@example.com", "confidential": false, "archived": false,
+    "createdAt": "2026-01-16T08:00:00Z", "updatedAt": "2026-01-16T08:00:00Z", "createdBy": "u1", "updatedBy": "u1"}],
+  "renewals": [{"id": 5, "documentId": 12, "renewedOn": "2026-01-15", "previousIssueDate": "2025-01-14",
+    "previousExpiryDate": "2026-01-14", "newIssueDate": "2026-01-15", "newExpiryDate": "2027-01-15", "note": "",
+    "renewedBy": "u2", "createdAt": "2026-01-16T08:00:00Z"}],
+  "reminderDeliveries": [{"id": 9, "documentId": 12, "expiryDate": "2026-01-14", "step": 30, "recipient": "maija@example.com",
+    "status": "sent", "attempts": 1, "lastError": "", "createdAt": "2025-12-15T06:00:00Z", "updatedAt": "2025-12-15T06:00:00Z"}]
+}
+```
+
+`reminderDays` and `renewalMonths` of a document are `null` when it follows its category. `counts` gives the number
+of categories, documents, renewals and reminder deliveries.
 
 ## Email (SMTP)
 
@@ -346,8 +395,8 @@ take a backup before upgrading.
 ## Security
 
 - Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
-  signature, issuer, audience, expiry and nonce. The suite endpoints (summary, feed, agenda and demo data) accept
-  only signed access tokens for the tracker's client.
+  signature, issuer, audience, expiry and nonce. The suite endpoints (summary, feed, agenda, demo data, export and
+  import) accept only signed access tokens for the tracker's client.
 - Passwords are hashed with Argon2id. Five failed sign-ins from one address or for one account block sign-in for 15
   minutes; unknown addresses take as long to check as known ones.
 - Sessions are random tokens stored only as hashes, in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and
@@ -367,7 +416,8 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 The tracker stores names, email addresses and whatever you write about the documents, all in your own database. It
 does not store the documents themselves. Logs contain no document details. Nothing is sent anywhere except the
-reminder emails, to the recipients you set. Use the confidential flag for documents that reveal personal matters,
+reminder emails, to the recipients you set, and, in JSP-IT Business Suite, the export that an administrator
+starts to move the data to another suite installation. Use the confidential flag for documents that reveal personal matters,
 and delete documents and users you no longer need.
 
 ## Architecture

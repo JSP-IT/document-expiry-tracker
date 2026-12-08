@@ -570,6 +570,198 @@ func (s *Server) suiteDemo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, demoResponse{Contract: 1, App: suiteApp, Demo: demoStatus{Present: n > 0, Items: n}})
 }
 
+// --- moving to another JSP-IT Business Suite installation: export and import (integration contract 1) ---
+
+// The export format, and the newest version of it that this release reads.
+const (
+	suiteExportFormat  = suiteApp + "-suite-export"
+	suiteFormatVersion = 1
+	// maxImportBody limits the body of POST /api/suite/import; the other routes keep the usual limit.
+	maxImportBody = 64 << 20
+)
+
+// suiteExportDocument is the export: every non-demo record of the organization (see store.SuiteData).
+type suiteExportDocument struct {
+	Contract      int               `json:"contract"`
+	App           string            `json:"app"`
+	Format        string            `json:"format"`
+	FormatVersion int               `json:"formatVersion"`
+	AppVersion    string            `json:"appVersion"`
+	ExportedAt    string            `json:"exportedAt"`
+	Users         []store.SuiteUser `json:"users"`
+	Data          store.SuiteData   `json:"data"`
+	Counts        map[string]int    `json:"counts"`
+}
+
+// suiteAdmin is suiteUser for the export and import endpoints, which need the admin role (403 otherwise).
+func (s *Server) suiteAdmin(w http.ResponseWriter, r *http.Request) (store.User, bool) {
+	user, _, ok := s.suiteUser(w, r)
+	if !ok {
+		return store.User{}, false
+	}
+	if user.Role != store.RoleAdmin {
+		http.Error(w, "no access", http.StatusForbidden)
+		return store.User{}, false
+	}
+	return user, true
+}
+
+// suiteExport answers the whole export document. Demo data, sessions, passwords and single sign-on subjects are
+// left out.
+func (s *Server) suiteExport(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.suiteAdmin(w, r); !ok {
+		return
+	}
+	users, data, err := s.store.SuiteExport(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, suiteExportDocument{Contract: 1, App: suiteApp, Format: suiteExportFormat,
+		FormatVersion: suiteFormatVersion, AppVersion: s.cfg.Version, ExportedAt: s.Now().UTC().Format(time.RFC3339),
+		Users: users, Data: data, Counts: data.Counts()})
+}
+
+type importFormat struct {
+	Format         string `json:"format"`
+	FormatVersions []int  `json:"formatVersions"`
+}
+
+type importStatusResponse struct {
+	Contract     int            `json:"contract"`
+	App          string         `json:"app"`
+	Empty        bool           `json:"empty"`
+	Blocking     map[string]int `json:"blocking"`
+	Demo         bool           `json:"demo"`
+	Accepts      []importFormat `json:"accepts"`
+	ImportedFrom *string        `json:"importedFrom"`
+}
+
+// suiteImportStatus tells whether the tracker can take an import: it has no documents, renewals or reminder
+// deliveries of its own (users, settings, categories and demo data do not count).
+func (s *Server) suiteImportStatus(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.suiteAdmin(w, r); !ok {
+		return
+	}
+	ctx := r.Context()
+	blocking, importedFrom, err := s.store.SuiteImportStatus(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	n, err := s.store.DemoCount(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	resp := importStatusResponse{Contract: 1, App: suiteApp, Empty: len(blocking) == 0, Blocking: blocking, Demo: n > 0,
+		Accepts: []importFormat{{Format: suiteExportFormat, FormatVersions: []int{1}}}}
+	if importedFrom != "" {
+		resp.ImportedFrom = &importedFrom
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+type urlRewrite struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+type importRequest struct {
+	Contract    int             `json:"contract"`
+	ExportID    string          `json:"exportId"`
+	Document    json.RawMessage `json:"document"`
+	URLRewrites []urlRewrite    `json:"urlRewrites"`
+}
+
+type importUsers struct {
+	Matched int `json:"matched"`
+	Created int `json:"created"`
+}
+
+type importResponse struct {
+	Contract int            `json:"contract"`
+	App      string         `json:"app"`
+	Imported map[string]int `json:"imported"`
+	Users    importUsers    `json:"users"`
+}
+
+func invalidDocument(w http.ResponseWriter, detail string) {
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_document", "detail": detail})
+}
+
+// suiteImportPost stores an export in an empty tracker, all or nothing. The whole document is validated before
+// anything is written; demo data is removed in the same transaction. Nothing is sent: imported reminder
+// deliveries keep reminders that were sent already from going out again.
+func (s *Server) suiteImportPost(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.suiteAdmin(w, r); !ok {
+		return
+	}
+	// A large document may take longer to arrive than the server's usual read timeout.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(10 * time.Minute))
+	var req importRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "too_large"})
+			return
+		}
+		invalidDocument(w, "the body is not valid JSON: "+err.Error())
+		return
+	}
+	switch {
+	case req.Contract != 1:
+		invalidDocument(w, "contract: must be 1")
+		return
+	case strings.TrimSpace(req.ExportID) == "" || tooLong(req.ExportID, 100) || hasControl(req.ExportID, false):
+		invalidDocument(w, "exportId: required, at most 100 characters")
+		return
+	case len(req.Document) == 0 || string(req.Document) == "null":
+		invalidDocument(w, "document: required")
+		return
+	}
+	var head struct {
+		Contract      int    `json:"contract"`
+		Format        string `json:"format"`
+		FormatVersion int    `json:"formatVersion"`
+	}
+	if err := json.Unmarshal(req.Document, &head); err != nil {
+		invalidDocument(w, "document: "+err.Error())
+		return
+	}
+	if head.Contract != 1 || head.Format != suiteExportFormat || head.FormatVersion < 1 || head.FormatVersion > suiteFormatVersion {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported_format"})
+		return
+	}
+	var doc suiteExportDocument
+	if err := json.Unmarshal(req.Document, &doc); err != nil {
+		invalidDocument(w, "document: "+err.Error())
+		return
+	}
+	if err := applyURLRewrites(req.URLRewrites, &doc.Data); err != nil {
+		invalidDocument(w, err.Error())
+		return
+	}
+	if err := validateSuiteImport(doc.Users, &doc.Data); err != nil {
+		invalidDocument(w, err.Error())
+		return
+	}
+	res, err := s.store.SuiteImport(r.Context(), doc.Users, doc.Data, strings.TrimSpace(req.ExportID))
+	if err != nil {
+		var notEmpty *store.NotEmptyError
+		if errors.As(err, &notEmpty) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "not_empty", "blocking": notEmpty.Blocking})
+			return
+		}
+		s.serverError(w, r, err)
+		return
+	}
+	s.log.Info("suite import", "export_id", strings.TrimSpace(req.ExportID), "documents", len(doc.Data.Documents),
+		"users_matched", res.Matched, "users_created", res.Created)
+	writeJSON(w, http.StatusOK, importResponse{Contract: 1, App: suiteApp, Imported: doc.Data.Counts(),
+		Users: importUsers{Matched: res.Matched, Created: res.Created}})
+}
+
 // remindedOf reports whether u gets the reminders of d, like the scheduler sends them: as its responsible person,
 // as one of its other recipients, or as an administrator when it has neither (or its responsible user is not
 // active).

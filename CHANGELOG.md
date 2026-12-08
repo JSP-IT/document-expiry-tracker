@@ -6,6 +6,20 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+### Added
+
+- `GET /api/suite/export`: everything the organization keeps in the tracker as one JSON document, for moving to
+  another JSP-IT Business Suite installation: the organization name, categories, documents with their original IDs,
+  renewal history and the reminder log, and the people they refer to by email address. Example data, sessions,
+  passwords and single sign-on subjects are left out.
+- `GET` and `POST /api/suite/import`: whether the tracker is empty, and the import of such a document into an empty
+  tracker in one transaction. People are matched by email address or created without a password, example data is
+  removed first, the categories and the organization name are replaced, suite links in references can be rewritten,
+  and the imported reminder log keeps reminders that were sent already from going out again. Both need the `admin`
+  role.
+
 ## [0.4.1] - 2026-12-08
 
 ### Changed
@@ -105,7 +119,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.2.2...v0.3.0

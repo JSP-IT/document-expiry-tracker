@@ -122,6 +122,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/suite/demo", s.suiteDemo)
 	mux.HandleFunc("POST /api/suite/demo", s.suiteDemo)
 	mux.HandleFunc("DELETE /api/suite/demo", s.suiteDemo)
+	mux.HandleFunc("GET /api/suite/export", s.suiteExport)
+	mux.HandleFunc("GET /api/suite/import", s.suiteImportStatus)
+	mux.HandleFunc("POST /api/suite/import", s.suiteImportPost)
 
 	authed := func(pattern string, h func(http.ResponseWriter, *http.Request, *request)) {
 		mux.Handle(pattern, s.requireUser(h))
@@ -217,11 +220,11 @@ func sessionOf(r *http.Request) (store.Session, bool) {
 }
 
 // checkCSRF rejects state-changing requests without the session's CSRF token (form field or htmx header) or
-// from another origin. The suite's demo endpoint is left alone: it accepts only a bearer token, never the session
-// cookie, so another site cannot make a browser use it with the person's rights.
+// from another origin. The suite's demo data and import endpoints are left alone: they accept only a bearer token,
+// never the session cookie, so another site cannot make a browser use them with the person's rights.
 func (s *Server) checkCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == "/api/suite/demo" {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == "/api/suite/demo" || r.URL.Path == "/api/suite/import" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -292,7 +295,11 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 
 func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		limit := int64(256 << 10)
+		if r.Method == http.MethodPost && r.URL.Path == "/api/suite/import" {
+			limit = maxImportBody // a whole export document
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

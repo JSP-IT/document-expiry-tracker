@@ -17,7 +17,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.4.0.** Version 0.4 adds the agenda for the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.4.1.** Version 0.4 adds the agenda for the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -97,7 +97,7 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.4.0`, or `0.4` for the latest 0.4 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.4.1`, or `0.4` for the latest 0.4 release).
 
 ### Demo data
 

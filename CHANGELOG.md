@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-11
+
+### Security
+
+- Built with Go 1.27.5, which fixes six vulnerabilities in the Go standard library that reach the tracker's code,
+  among them excessive memory use when parsing forms and uploads (GO-2026-7037, GO-2026-7038, GO-2026-7039,
+  GO-2026-7049, GO-2026-7051, GO-2026-7052). The CI and release builds now always use the newest Go patch release.
+
 ## [0.5.0] - 2026-12-08
 
 ### Added
@@ -119,7 +127,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.3.0...v0.4.0

@@ -84,6 +84,9 @@ func demoItems(lang string) int {
 	n := len(data.Users) + len(data.Documents)
 	for _, d := range data.Documents {
 		n += len(d.Renewals)
+		if d.Task != nil {
+			n++
+		}
 	}
 	return n
 }

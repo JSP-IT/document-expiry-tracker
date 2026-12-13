@@ -6,6 +6,30 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
+### Added
+
+- **Send the renewal as a task**: with single sign-on and `SUITE_TASK_URLS`, editors and administrators send the
+  renewal of an expiring or expired document as a task ("Renew <document>") to another JSP-IT Business Suite app,
+  such as a new checklist in Business Checklists or an onboarding in progress in Employee Onboarding. The task gets
+  a due date (by default the expiry date, or today for an expired document), the document's details (only its name
+  for a confidential one), the responsible person as the assignee and a link back to the document. Sending the
+  renewal of the same expiry date again to the same app gives the same task there; after a renewal is recorded, the
+  new expiry date can be sent as a new task.
+- The document shows "Sent as a task to <app>: <title>" with a link to the task and its status there (not done
+  yet, done or cancelled), asked when an editor opens the document, at most once a minute per task. A task that is
+  done does not renew the document by itself: the page asks to record the renewal with the new expiry date.
+- When the other app is down, refuses or the person's sign-in for other apps has ended, the page tells so and
+  nothing is sent or lost; one app failing never hides the others.
+- The suite export and import keep the sent tasks with their links and status (`documentTasks`, links rewritten
+  with `urlRewrites`), and the suite's example data has one renewal sent as a task.
+
+### Changed
+
+- The person's tokens from single sign-on are now kept in the server's memory also when only `SUITE_TASK_URLS` is
+  set (before: only with `SUITE_URL`).
+
 ## [0.6.0] - 2026-12-13
 
 ### Added
@@ -149,7 +173,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.1...v0.5.0

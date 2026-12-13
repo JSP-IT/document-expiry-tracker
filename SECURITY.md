@@ -13,7 +13,8 @@ We aim to acknowledge reports within 5 business days and will agree on a fix and
 
 | Version | Supported |
 | --- | --- |
-| 0.6.x | Yes |
+| 0.7.x | Yes |
+| 0.6.x | No |
 | 0.5.x | No |
 | 0.4.x | No |
 | 0.3.x | No |
@@ -41,10 +42,11 @@ information disclosure in error messages or logs, and denial of service through 
   to a made-up demo user). The role comes only from the tracker's own client roles. The suite endpoints (summary,
   feed, agenda, notifications, demo data, export and import) accept only access tokens from the configured issuer
   whose audience includes the tracker's client, and count or list only what that person may see. For the suite's
-  bell, the person's access and refresh tokens are kept in the server's memory only (never in the browser, the
-  database or logs), sent only to the configured dashboard address without following redirects, and forgotten at
-  sign-out; the dashboard's answer is checked and its texts are shown as text, its links only when `http` or
-  `https`. Only the `admin` role may add or
+  bell and for sending renewals as tasks, the person's access and refresh tokens are kept in the server's memory
+  only (never in the browser, the database or logs), sent only to the configured dashboard and task app addresses
+  without following redirects, and forgotten at sign-out; the other apps' answers are checked and their texts are
+  shown as text, their links only when `http` or `https`. Only editors and administrators who may change the
+  document send its renewal as a task, with a CSRF-protected form. Only the `admin` role may add or
   remove demo data, export everything or import. The export never contains passwords, sessions or single sign-on
   subjects, and an import creates people without a password, with the lowest role, linked at their first single
   sign-on by verified email address.

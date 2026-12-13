@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
+	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
 )
 
@@ -45,6 +46,7 @@ type suiteDoc struct {
 	renewals         int  // renewals in the history
 	renewedToday     bool // the latest renewal was recorded today, by todayBy
 	todayBy          int
+	sentAsTask       bool // the renewal was sent as a task to Business Checklists yesterday, by the responsible person
 }
 
 var suiteIssuersFI = map[string]string{"Tachograph workshop": "Ajopiirturikorjaamo"}
@@ -56,7 +58,8 @@ var suiteDocs = []suiteDoc{
 	{en: "Forklift 2 periodic inspection", fi: "Trukki 2, määräaikaistarkastus", category: 2, identifier: "INSP-2291",
 		ownerEN: "Forklift 2", ownerFI: "Trukki 2", responsible: caller, issuer: "Inspection company", expiresIn: 0, renewals: 2},
 	{en: "Lifting platform inspection", fi: "Henkilönostimen tarkastus", category: 2, identifier: "INSP-1177",
-		ownerEN: "Lifting platform", ownerFI: "Henkilönostin", responsible: caller, issuer: "Inspection company", expiresIn: -3},
+		ownerEN: "Lifting platform", ownerFI: "Henkilönostin", responsible: caller, issuer: "Inspection company", expiresIn: -3,
+		sentAsTask: true},
 	{en: "Liability insurance certificate", fi: "Vastuuvakuutustodistus", category: 4, identifier: "POL-772001",
 		ownerEN: "Example Ltd", ownerFI: "Esimerkki Oy", responsible: caller, issuer: "Insurance company", expiresIn: 14, renewals: 1},
 	{en: "Emergency plan review", fi: "Pelastussuunnitelman tarkistus", category: 1,
@@ -184,10 +187,16 @@ func Suite(lang string, now time.Time, loc *time.Location) store.DemoData {
 		if limit := now.Add(-24 * time.Hour); created.After(limit) {
 			created = limit
 		}
+		var task *store.DemoTask
+		if d.sentAsTask {
+			task = &store.DemoTask{App: "business-checklists", AppName: "Business Checklists",
+				Title: i18n.For(lang).T("task.title", title), SentAt: at(today.AddDays(-1), 14, 10), By: d.responsible}
+		}
 		data.Documents = append(data.Documents, store.DemoDocument{
 			Input: store.DocumentInput{Title: title, Identifier: d.identifier, Owner: owner, Issuer: issuer, IssueDate: first,
 				ExpiryDate: firstExpiry, Confidential: d.confidential},
 			Category: d.category, Responsible: d.responsible, Archived: d.archived, CreatedAt: created, Renewals: renewals,
+			Task: task,
 		})
 	}
 	return data

@@ -1,0 +1,43 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$doc := $d.Doc}}
+<nav aria-label="breadcrumb"><ul><li><a href="/documents">{{.L.T "nav.documents"}}</a></li><li><a href="/documents/{{$doc.ID}}">{{$doc.Title}}</a></li><li>{{.Title}}</li></ul></nav>
+<h1>{{.Title}}</h1>
+<p class="task-subject"><strong>{{.L.T "task.title" $doc.Title}}</strong><br>
+<span class="muted">{{if $d.Expired}}{{.L.T "task.detail_expired" (.L.Date $doc.ExpiryDate)}}{{else}}{{.L.T "task.detail_expires" (.L.Date $doc.ExpiryDate)}}{{end}}</span></p>
+<p>{{.L.T "task.intro"}}</p>
+{{if $doc.Confidential}}<p class="flash flash-warning">{{.L.T "task.confidential"}}</p>{{end}}
+{{if $d.SignIn}}<p class="flash flash-warning" role="alert">{{.L.T "task.sign_in"}} <a href="{{$d.SignInURL}}">{{.L.T "task.sign_in_link"}}</a></p>{{end}}
+{{with $d.Failure}}<p class="flash flash-error" role="alert">{{.}}</p>{{end}}
+{{range $d.Unavailable}}<p class="flash flash-info">{{$.L.T "task.unavailable" .}}</p>{{end}}
+{{if and (not $d.SignIn) (not $d.Sources) (not $d.Unavailable)}}<p>{{.L.T "task.none"}}</p>{{end}}
+{{if $d.Sources}}
+<form method="post" action="/documents/{{$doc.ID}}/task" class="narrow-form" novalidate>
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{range $d.Sources}}
+{{$app := .App}}
+<fieldset class="task-targets"{{if $d.ChoiceError}} aria-describedby="choice-error"{{end}}>
+<legend><strong>{{.Name}}</strong></legend>
+{{if .AlreadySent}}<small class="muted block">{{$.L.T "task.already_sent"}}</small>{{end}}
+{{range .Targets}}
+{{$value := printf "%s/%s" $app .ID}}
+<label class="task-target"><input type="radio" name="target" value="{{$value}}"{{if eq $value $d.Choice}} checked{{end}}{{if $d.ChoiceError}} aria-invalid="true"{{end}}>
+<span>{{.Title}}{{with .Detail}}<br><small class="muted">{{.}}</small>{{end}}</span></label>
+{{end}}
+</fieldset>
+{{end}}
+{{with $d.ChoiceError}}<p class="field-error" id="choice-error">{{$.L.T .}}</p>{{end}}
+<label>{{.L.T "task.due"}}
+<input type="date" name="due" value="{{$d.Due}}"{{if $d.DueError}} aria-invalid="true"{{end}} aria-describedby="due-help">
+<small id="due-help">{{.L.T "task.due_help"}}{{if not $d.NextReminder.IsZero}} {{.L.T "task.due_reminder" (.L.Date $d.NextReminder)}}{{end}}</small>
+{{template "field-error" (.L.T $d.DueError)}}
+</label>
+<div class="form-actions">
+<button type="submit">{{.L.T "task.confirm"}}</button>
+<a href="/documents/{{$doc.ID}}" role="button" class="secondary outline">{{.L.T "common.cancel"}}</a>
+</div>
+</form>
+{{else}}
+<p><a href="/documents/{{$doc.ID}}" role="button" class="secondary outline">{{.L.T "task.back"}}</a></p>
+{{end}}
+{{end}}

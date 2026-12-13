@@ -550,3 +550,35 @@ a.sso[role="button"] { width: 100%; }
   background: var(--det-expiring-bg);
   border-color: var(--det-expiring);
 }
+
+/* Renewals sent as tasks to other suite apps: the status is a badge with words, never colour alone. */
+.sent-tasks ul {
+  padding-left: 0;
+}
+.sent-tasks li {
+  list-style: none;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.sent-task-title {
+  margin-right: 0.5rem;
+}
+.sent-task-hint {
+  margin: 0.5rem 0 0;
+}
+.task-subject {
+  overflow-wrap: anywhere;
+}
+.task-targets {
+  margin-bottom: 1rem;
+}
+.task-target {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.task-target input[type="radio"] {
+  flex: none;
+  margin-top: 0.3rem;
+}

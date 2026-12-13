@@ -24,6 +24,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/sso"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
 	"github.com/JSP-IT/document-expiry-tracker/internal/suitebar"
+	"github.com/JSP-IT/document-expiry-tracker/internal/suitetasks"
 )
 
 //go:embed templates/*.html
@@ -53,6 +54,9 @@ type Config struct {
 	SuiteURL string
 	// SuiteInternalURL is the dashboard's address for calls from the server (the suite bar); empty: SuiteURL.
 	SuiteInternalURL string
+	// SuiteTaskURLs are the internal base addresses of the suite apps that take renewals as tasks
+	// (SUITE_TASK_URLS); empty hides "Send as a task".
+	SuiteTaskURLs []string
 }
 
 // Server handles HTTP requests.
@@ -63,7 +67,9 @@ type Server struct {
 	scheduler *reminders.Scheduler
 	throttle  *auth.Throttle
 	pending   *sso.Pendings
-	bar       *suitebar.Client // nil without single sign-on or SUITE_URL
+	bar       *suitebar.Client     // nil without single sign-on or SUITE_URL
+	tokens    *suitebar.TokenStore // single sign-on tokens for calls to other suite apps; nil when nothing calls them
+	tasks     *suitetasks.Client   // "Send as a task"; nil without single sign-on or SUITE_TASK_URLS
 	csp       string
 	pages     map[string]*template.Template
 	log       *slog.Logger
@@ -95,19 +101,36 @@ func New(cfg Config, st *store.Store, mailer reminders.Mailer, scheduler *remind
 		return nil, err
 	}
 	s.pages = pages
+	if cfg.SSO != nil && (cfg.SuiteURL != "" || len(cfg.SuiteTaskURLs) > 0) {
+		s.tokens = newTokenStore(cfg)
+	}
 	if cfg.SSO != nil && cfg.SuiteURL != "" {
-		s.bar = newSuiteBar(cfg)
+		s.bar = newSuiteBar(cfg, s.tokens)
+	}
+	if cfg.SSO != nil && len(cfg.SuiteTaskURLs) > 0 {
+		urls := make([]string, len(cfg.SuiteTaskURLs))
+		for i, u := range cfg.SuiteTaskURLs {
+			urls[i] = strings.TrimRight(u, "/")
+		}
+		s.tasks = &suitetasks.Client{URLs: urls, Timeout: 5 * time.Second}
 	}
 	return s, nil
 }
 
-// newSuiteBar makes the suite bar's client: the dashboard at SuiteInternalURL (or SuiteURL), 3 seconds per call,
-// answers reused for a minute, and the people's tokens kept in memory for as long as a session can last.
-func newSuiteBar(cfg Config) *suitebar.Client {
+// newSuiteBar makes the suite bar's client: the dashboard at SuiteInternalURL (or SuiteURL), 3 seconds per call
+// and answers reused for a minute.
+func newSuiteBar(cfg Config, tokens *suitebar.TokenStore) *suitebar.Client {
 	internal := cfg.SuiteInternalURL
 	if internal == "" {
 		internal = cfg.SuiteURL
 	}
+	return &suitebar.Client{PublicURL: strings.TrimRight(cfg.SuiteURL, "/"), InternalURL: strings.TrimRight(internal, "/"),
+		Timeout: 3 * time.Second, CacheFor: time.Minute, Tokens: tokens}
+}
+
+// newTokenStore keeps the people's tokens from single sign-on in memory for as long as a session can last, and
+// refreshes them at the provider.
+func newTokenStore(cfg Config) *suitebar.TokenStore {
 	provider := cfg.SSO
 	refresh := func(ctx context.Context, refreshToken string) (suitebar.Tokens, error) {
 		t, err := provider.Refresh(ctx, refreshToken)
@@ -119,9 +142,7 @@ func newSuiteBar(cfg Config) *suitebar.Client {
 		}
 		return suitebar.Tokens{Access: t.AccessToken, Refresh: t.RefreshToken, Expiry: t.Expiry}, nil
 	}
-	return &suitebar.Client{PublicURL: strings.TrimRight(cfg.SuiteURL, "/"), InternalURL: strings.TrimRight(internal, "/"),
-		Timeout: 3 * time.Second, CacheFor: time.Minute,
-		Tokens: &suitebar.TokenStore{Refresh: refresh, MaxAge: cfg.SessionMax}}
+	return &suitebar.TokenStore{Refresh: refresh, MaxAge: cfg.SessionMax}
 }
 
 func (s *Server) today() domain.Date { return domain.DateOf(s.Now(), s.cfg.Location) }
@@ -174,6 +195,9 @@ func (s *Server) Handler() http.Handler {
 	authed("POST /documents/{id}/archive", s.documentArchive)
 	authed("POST /documents/{id}/restore", s.documentRestore)
 	authed("POST /documents/{id}/delete", s.documentDelete)
+	authed("GET /documents/{id}/task", s.documentTaskPage)
+	authed("POST /documents/{id}/task", s.documentTaskSend)
+	authed("POST /documents/{id}/task-status", s.documentTaskStatus)
 	authed("GET /calendar", s.calendar)
 	authed("GET /export/documents.csv", s.exportCSV)
 	authed("GET /export/documents.pdf", s.exportPDF)

@@ -38,6 +38,23 @@ type SuiteData struct {
 	Renewals   []SuiteRenewal  `json:"renewals"`
 	// ReminderDeliveries is the reminder log: a reminder in it is not sent again.
 	ReminderDeliveries []SuiteDelivery `json:"reminderDeliveries"`
+	// DocumentTasks are the renewals sent as tasks to other suite apps (since 0.7.0; older exports have none).
+	DocumentTasks []SuiteDocumentTask `json:"documentTasks"`
+}
+
+// SuiteDocumentTask is a renewal sent as a task to another suite app, with its status there as last told.
+type SuiteDocumentTask struct {
+	DocumentID int64   `json:"documentId"`
+	ExpiryDate string  `json:"expiryDate"` // the expiry date the renewal was for
+	App        string  `json:"app"`
+	AppName    string  `json:"appName"`
+	TaskID     string  `json:"taskId"`
+	TaskURL    string  `json:"taskUrl"` // an http or https address, or ""
+	Title      string  `json:"title"`
+	SentAt     string  `json:"sentAt"`
+	SentBy     *string `json:"sentBy"` // user ref
+	Status     string  `json:"status"` // "", "open", "done" or "cancelled"
+	DoneAt     *string `json:"doneAt"`
 }
 
 // SuiteSettings are the organization's shared settings.
@@ -155,7 +172,7 @@ func (s *Store) SuiteExport(ctx context.Context) ([]SuiteUser, SuiteData, error)
 		return nil, SuiteData{}, err
 	}
 	data := SuiteData{Categories: []SuiteCategory{}, Documents: []SuiteDocument{}, Renewals: []SuiteRenewal{},
-		ReminderDeliveries: []SuiteDelivery{}}
+		ReminderDeliveries: []SuiteDelivery{}, DocumentTasks: []SuiteDocumentTask{}}
 	var org sql.NullString
 	if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", settingOrgName).Scan(&org); err != nil &&
 		!errors.Is(err, sql.ErrNoRows) {
@@ -228,6 +245,22 @@ func (s *Store) SuiteExport(ctx context.Context) ([]SuiteUser, SuiteData, error)
 			return err
 		}
 		data.ReminderDeliveries = append(data.ReminderDeliveries, d)
+		return nil
+	}); err != nil {
+		return nil, SuiteData{}, err
+	}
+
+	if err := scanAll(ctx, tx, `SELECT document_id, expiry_date, app, app_name, task_id, task_url, title, sent_at, sent_by, status, done_at
+		FROM document_tasks ORDER BY document_id, expiry_date, app`, func(rows *sql.Rows) error {
+		var t SuiteDocumentTask
+		var by sql.NullInt64
+		var done sql.NullString
+		if err := rows.Scan(&t.DocumentID, &t.ExpiryDate, &t.App, &t.AppName, &t.TaskID, &t.TaskURL, &t.Title, &t.SentAt, &by,
+			&t.Status, &done); err != nil {
+			return err
+		}
+		t.SentBy, t.DoneAt = userRef(by), nullText(done)
+		data.DocumentTasks = append(data.DocumentTasks, t)
 		return nil
 	}); err != nil {
 		return nil, SuiteData{}, err
@@ -421,6 +454,18 @@ func (s *Store) SuiteImport(ctx context.Context, users []SuiteUser, data SuiteDa
 				attempts, last_error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				d.ID, d.DocumentID, d.ExpiryDate, d.Step, d.Recipient, d.Status, d.Attempts, d.LastError,
 				utcText(d.CreatedAt), utcText(d.UpdatedAt)); err != nil {
+				return err
+			}
+		}
+		for _, t := range data.DocumentTasks {
+			var done any
+			if t.DoneAt != nil {
+				done = utcText(*t.DoneAt)
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO document_tasks (document_id, expiry_date, app, app_name, task_id, task_url,
+				title, sent_at, sent_by, status, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				t.DocumentID, t.ExpiryDate, t.App, t.AppName, t.TaskID, t.TaskURL, t.Title, utcText(t.SentAt), ref(t.SentBy),
+				t.Status, done); err != nil {
 				return err
 			}
 		}

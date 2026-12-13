@@ -72,6 +72,7 @@
 
 <section id="renewal">
 <h2>{{.L.T "renewal.title"}}</h2>
+{{template "sent-tasks" .}}
 {{if and (.CanEdit $doc) (not $doc.ExpiryDate.IsZero)}}
 <details{{if or $d.Renewal.Error (eq $st "expired") (eq $st "expiring")}} open{{end}}>
 <summary role="button" class="secondary outline">{{.L.T "renewal.record"}}</summary>
@@ -106,4 +107,26 @@
 <p class="muted">{{.L.T "renewal.none_yet"}}</p>
 {{end}}
 </section>
+{{end}}
+
+{{define "sent-tasks"}}
+{{$d := .Data}}
+{{$doc := $d.Doc}}
+{{if or $d.Tasks $d.CanSendTask}}
+<div id="sent-tasks" class="sent-tasks"{{if $d.TaskRefresh}} hx-post="/documents/{{$doc.ID}}/task-status" hx-trigger="load" hx-target="this" hx-swap="outerHTML"{{end}}>
+{{if $d.Tasks}}
+<ul>
+{{range $d.Tasks}}
+<li>
+<span class="sent-task-title">{{if .Link}}<a href="{{.TaskURL}}" target="_blank" rel="noopener noreferrer">{{$.L.T "task.sent" .AppName .Title}}<span class="visually-hidden"> {{$.L.T "task.new_tab"}}</span></a>{{else}}{{$.L.T "task.sent" .AppName .Title}}{{end}}</span>
+{{if .StatusText}}<span class="badge {{.StatusTone}}">{{.StatusText}}</span>{{end}}
+<br><small class="muted">{{.Sent}}{{if not .Current}} · {{$.L.T "task.for_expiry" ($.L.Date .ExpiryDate)}}{{end}}</small>
+{{if and .Current (eq .Status "done")}}<p class="flash flash-info sent-task-hint">{{$.L.T "task.done_hint"}}</p>{{end}}
+</li>
+{{end}}
+</ul>
+{{end}}
+{{if $d.CanSendTask}}<p><a href="/documents/{{$doc.ID}}/task" role="button" class="secondary outline">{{.L.T "task.send"}}</a></p>{{end}}
+</div>
+{{end}}
 {{end}}

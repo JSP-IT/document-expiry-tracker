@@ -110,6 +110,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		if s.bar != nil {
 			s.bar.Forget(sess.TokenHash)
 		}
+		if s.tokens != nil {
+			s.tokens.Delete(sess.TokenHash)
+		}
 	}
 	s.setSessionCookie(w, "", -1)
 	// A single sign-on session also ends at the provider, which then returns to the start page.

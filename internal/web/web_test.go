@@ -161,7 +161,7 @@ func (c *client) post(path string, form url.Values) *http.Response {
 	return resp
 }
 
-var leftoverKey = regexp.MustCompile(`>\s*(nav|field|document|documents|category|user|account|settings|renewal|status|role|error|notice|filter|calendar|dashboard|delivery|lang|login|common|export|step|days|report)\.[a-z_.]+\s*<`)
+var leftoverKey = regexp.MustCompile(`>\s*(nav|field|document|documents|category|user|account|settings|renewal|status|role|error|notice|filter|calendar|dashboard|delivery|lang|login|common|export|step|days|report|task)\.[a-z_.]+\s*<`)
 
 func checkPage(t *testing.T, path, body string) {
 	t.Helper()

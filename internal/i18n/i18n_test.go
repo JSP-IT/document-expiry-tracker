@@ -38,7 +38,7 @@ func TestTranslationsTakeTheSameArguments(t *testing.T) {
 func TestUsedKeysExist(t *testing.T) {
 	inTemplate := regexp.MustCompile(`\.T "([a-z_.]+)"`)
 	inTemplateN := regexp.MustCompile(`\.N "([a-z_.]+)"`)
-	inCode := regexp.MustCompile(`"((?:nav|field|document|documents|category|user|account|settings|renewal|status|role|error|notice|filter|calendar|dashboard|delivery|login|common|export|step|days|report|mail|summary|feed|notify|bar)\.[a-z_.]+)"`)
+	inCode := regexp.MustCompile(`"((?:nav|field|document|documents|category|user|account|settings|renewal|status|role|error|notice|filter|calendar|dashboard|delivery|login|common|export|step|days|report|mail|summary|feed|notify|bar|task)\.[a-z_.]+)"`)
 	used := map[string]bool{}
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {
@@ -71,7 +71,7 @@ func TestUsedKeysExist(t *testing.T) {
 		"role.admin", "role.editor", "role.viewer", "lang.en", "lang.fi", "delivery.pending", "delivery.sent", "delivery.failed",
 		"renewal.years.one", "renewal.years.other", "renewal.months.one", "renewal.months.other",
 		"notice.created", "notice.saved", "notice.renewed", "notice.archived", "notice.restored", "notice.deleted",
-		"notice.signed_out", "notice.password_changed", "notice.user_created", "notice.password_set"} {
+		"notice.signed_out", "notice.password_changed", "notice.user_created", "notice.password_set", "notice.task_sent"} {
 		used[k] = true
 	}
 	if len(used) < 150 {

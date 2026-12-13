@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +35,15 @@ type DemoDocument struct {
 	Archived    bool
 	CreatedAt   time.Time
 	Renewals    []DemoRenewal // the earliest first
+	Task        *DemoTask     // the renewal of the current expiry date sent as a task, or nil
+}
+
+// DemoTask is an example of a renewal sent as a task to another app. It has no link and its status is never asked
+// about: the other app does not have it.
+type DemoTask struct {
+	App, AppName, Title string
+	SentAt              time.Time
+	By                  int // index in DemoData.Users or DemoCaller
 }
 
 // DemoRenewal is a renewal in an example document's history.
@@ -56,7 +66,8 @@ var ErrDemoUser = errors.New("the email address belongs to a demo user")
 func (s *Store) DemoCount(ctx context.Context) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM users WHERE demo = 1) + (SELECT COUNT(*) FROM categories WHERE demo = 1)
-		+ (SELECT COUNT(*) FROM documents WHERE demo = 1) + (SELECT COUNT(*) FROM renewals WHERE demo = 1)`).Scan(&n)
+		+ (SELECT COUNT(*) FROM documents WHERE demo = 1) + (SELECT COUNT(*) FROM renewals WHERE demo = 1)
+		+ (SELECT COUNT(*) FROM document_tasks WHERE demo = 1)`).Scan(&n)
 	return n, err
 }
 
@@ -72,9 +83,10 @@ func removeDemo(ctx context.Context, tx *sql.Tx) error {
 	if err := detachDemoAddresses(ctx, tx); err != nil {
 		return err
 	}
-	// Renewals and reminder deliveries of demo documents go with them (ON DELETE CASCADE); real documents lose a
-	// demo category and demo users (ON DELETE SET NULL).
+	// Renewals, sent tasks and reminder deliveries of demo documents go with them (ON DELETE CASCADE); real
+	// documents lose a demo category and demo users (ON DELETE SET NULL).
 	for _, q := range []string{
+		"DELETE FROM document_tasks WHERE demo = 1",
 		"DELETE FROM renewals WHERE demo = 1",
 		"DELETE FROM documents WHERE demo = 1",
 		"DELETE FROM categories WHERE demo = 1",
@@ -237,6 +249,15 @@ func (s *Store) ReplaceDemo(ctx context.Context, data DemoData, caller int64) (i
 				}
 				n++
 				issue, expiry = r.NewIssue, r.NewExpiry
+			}
+			if t := d.Task; t != nil && !expiry.IsZero() {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO document_tasks (document_id, expiry_date, app, app_name, task_id, task_url,
+					title, sent_at, sent_by, status, demo) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, 'open', 1)`,
+					id, expiry.String(), t.App, t.AppName, "demo-"+strconv.FormatInt(id, 10), t.Title,
+					t.SentAt.UTC().Format(time.RFC3339), person(t.By)); err != nil {
+					return err
+				}
+				n++
 			}
 		}
 		return nil

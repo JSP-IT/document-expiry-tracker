@@ -131,9 +131,10 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	// The suite bar calls the dashboard with the person's own access token, kept in the server's memory.
-	if s.bar != nil && tokens.AccessToken != "" {
-		s.bar.Tokens.Put(store.HashToken(token), suitebar.Tokens{Access: tokens.AccessToken, Refresh: tokens.RefreshToken,
+	// The suite bar and "Send as a task" call other suite apps with the person's own access token, kept in the
+	// server's memory.
+	if s.tokens != nil && tokens.AccessToken != "" {
+		s.tokens.Put(store.HashToken(token), suitebar.Tokens{Access: tokens.AccessToken, Refresh: tokens.RefreshToken,
 			Expiry: tokens.Expiry})
 	}
 	s.store.RecordLogin(r.Context(), user.ID)

@@ -242,6 +242,11 @@ type showData struct {
 	ReferenceLink bool
 	NextReminder  domain.Date
 	Renewal       renewalForm
+	// Tasks are the renewals sent as tasks to other suite apps; CanSendTask offers sending this one, and
+	// TaskRefresh asks the page to check their status in the other apps.
+	Tasks       []taskView
+	CanSendTask bool
+	TaskRefresh bool
 }
 
 type renewalForm struct {
@@ -257,9 +262,20 @@ func suggestRenewal(d store.Document, today domain.Date) renewalForm {
 	return renewalForm{RenewedOn: today.String(), IssueDate: issue.String(), Expiry: expiry.String()}
 }
 
-func (s *Server) showData(r *http.Request, d store.Document) (showData, error) {
+func (s *Server) showData(r *http.Request, req *request, d store.Document) (showData, error) {
 	data := showData{Doc: d, Renewal: suggestRenewal(d, s.today())}
-	var err error
+	tasks, err := s.store.DocumentTasks(r.Context(), d.ID)
+	if err != nil {
+		return data, err
+	}
+	data.Tasks = s.taskViews(req.l, d, tasks)
+	if s.tasks != nil && auth.CanEdit(req.user, d) {
+		data.CanSendTask = taskSendable(d, s.today())
+		now := s.Now()
+		for _, t := range tasks {
+			data.TaskRefresh = data.TaskRefresh || taskCheckDue(t, now)
+		}
+	}
 	if data.Renewals, err = s.store.Renewals(r.Context(), d.ID); err != nil {
 		return data, err
 	}
@@ -279,7 +295,7 @@ func (s *Server) documentShow(w http.ResponseWriter, r *http.Request, req *reque
 	if !ok {
 		return
 	}
-	data, err := s.showData(r, d)
+	data, err := s.showData(r, req, d)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -370,7 +386,7 @@ func (s *Server) documentRenew(w http.ResponseWriter, r *http.Request, req *requ
 		}
 	}
 	if key != "" {
-		data, err := s.showData(r, d)
+		data, err := s.showData(r, req, d)
 		if err != nil {
 			s.serverError(w, r, err)
 			return

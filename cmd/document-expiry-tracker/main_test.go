@@ -57,6 +57,25 @@ func TestLoadConfigErrors(t *testing.T) {
 	}
 }
 
+func TestSuiteTaskURLs(t *testing.T) {
+	c, err := loadConfig(env(map[string]string{"SUITE_TASK_URLS": " http://checklists:3000/ ,https://onboarding.example.test//,http://checklists:3000,"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(c.SuiteTaskURLs, " ") != "http://checklists:3000 https://onboarding.example.test" {
+		t.Errorf("SUITE_TASK_URLS: %q", c.SuiteTaskURLs)
+	}
+	if c, _ := loadConfig(env(map[string]string{"SUITE_TASK_URLS": " , "})); len(c.SuiteTaskURLs) != 0 {
+		t.Errorf("empty list: %q", c.SuiteTaskURLs)
+	}
+	for _, bad := range []string{"ftp://checklists.example.test", "http://ok.example.test,not a url", "javascript:alert(1)",
+		"http://checklists:3000?x=1", "http://user@checklists:3000"} {
+		if _, err := loadConfig(env(map[string]string{"SUITE_TASK_URLS": bad})); err == nil || !strings.Contains(err.Error(), "SUITE_TASK_URLS") {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}
+
 func TestBootstrap(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.Background()

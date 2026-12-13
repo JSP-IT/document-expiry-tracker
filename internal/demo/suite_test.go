@@ -94,4 +94,25 @@ func TestSuitePeopleAndLanguages(t *testing.T) {
 	if en.Categories[0].Name == fi.Categories[0].Name || fi.Users[0].Language != "fi" {
 		t.Error("categories or people are not in the language")
 	}
+	// One expired document's renewal was sent as a task yesterday, in the language of the data.
+	var tasks int
+	for i, d := range en.Documents {
+		if d.Task == nil {
+			continue
+		}
+		tasks++
+		today := domain.DateOf(now, time.UTC)
+		expiry := d.Input.ExpiryDate
+		for _, r := range d.Renewals {
+			expiry = r.NewExpiry
+		}
+		fiTask := fi.Documents[i].Task
+		if d.Task.Title != "Renew "+d.Input.Title || fiTask == nil || fiTask.Title != "Uusittava: "+fi.Documents[i].Input.Title ||
+			!d.Task.SentAt.Before(now) || !expiry.Before(today) || d.Task.App != "business-checklists" {
+			t.Errorf("demo task %+v of %q", d.Task, d.Input.Title)
+		}
+	}
+	if tasks != 1 {
+		t.Errorf("%d demo tasks", tasks)
+	}
 }

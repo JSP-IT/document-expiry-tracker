@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JSP-IT/document-expiry-tracker/internal/auth"
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
@@ -140,6 +141,16 @@ func fillSuiteData(e *env) int64 {
 	id, _, err = e.st.ClaimDelivery(ctx, expired.ID, expired.ExpiryDate, domain.ExpiredStep, "fleet@example.com")
 	must(err)
 	must(e.st.FinishDelivery(ctx, id, errors.New("mailbox full")))
+
+	// Renewals sent as tasks to other apps: one done there, one not asked about yet.
+	must(e.st.SaveDocumentTask(ctx, store.DocumentTask{DocumentID: van, ExpiryDate: testDay().AddDays(65), App: "business-checklists",
+		AppName: "Business Checklists", TaskID: "checklist-981", TaskURL: "https://checklists.old.example/checklists/981",
+		Title: "Renew Van inspection"}, former))
+	sent := store.DocumentTask{DocumentID: expired.ID, ExpiryDate: expired.ExpiryDate, App: "employee-onboarding", AppName: "Employee Onboarding",
+		TaskID: "task-7", Title: "Renew " + expired.Title}
+	must(e.st.SaveDocumentTask(ctx, sent, e.admin))
+	_, err = e.st.SetDocumentTaskStatus(ctx, sent, store.TaskDone, testNow.Add(-time.Hour))
+	must(err)
 	return former
 }
 
@@ -168,6 +179,9 @@ func canonicalExport(t *testing.T, doc suiteExportDocument) string {
 	}
 	for i := range doc.Data.Renewals {
 		doc.Data.Renewals[i].RenewedBy = fix(doc.Data.Renewals[i].RenewedBy)
+	}
+	for i := range doc.Data.DocumentTasks {
+		doc.Data.DocumentTasks[i].SentBy = fix(doc.Data.DocumentTasks[i].SentBy)
 	}
 	doc.ExportedAt = ""
 	out, err := json.MarshalIndent(doc, "", " ")
@@ -250,6 +264,16 @@ func TestSuiteExportRoundTrip(t *testing.T) {
 		!mapsEqual(first.Counts, want) {
 		t.Errorf("export has %d documents (want %d), %d renewals, %d deliveries, counts %v", len(first.Data.Documents), docs,
 			len(first.Data.Renewals), len(first.Data.ReminderDeliveries), first.Counts)
+	}
+	// The renewals sent as tasks come with their links and status; the example data's sent task stays out.
+	if tasks := first.Data.DocumentTasks; len(tasks) != 2 || tasks[0].TaskURL == "" && tasks[1].TaskURL == "" {
+		t.Errorf("sent tasks: %+v", tasks)
+	} else {
+		for _, task := range tasks {
+			if task.App == "employee-onboarding" && (task.Status != "done" || task.DoneAt == nil || *task.DoneAt != "2026-12-06T09:00:00Z" || task.SentBy == nil) {
+				t.Errorf("sent task: %+v", task)
+			}
+		}
 	}
 	if first.Data.Settings.OrgName != "Example Ltd" {
 		t.Errorf("settings: %+v", first.Data.Settings)

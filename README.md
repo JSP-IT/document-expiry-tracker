@@ -19,7 +19,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.6.0.** Version 0.6 sends the tracker's notifications to the bell of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.7.0.** Version 0.7 sends the renewal of an expiring document as a task to Business Checklists or Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the task's status on the document; version 0.6 sends the tracker's notifications to the bell of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -54,7 +54,8 @@ telemetry; email reminders use your own SMTP server.
   start.
 - **Email reminders**: each reminder step is sent once to each recipient, plus one notice after the expiry date.
   One recipient gets one digest email, even with many documents due. Failed emails are retried.
-- **Renewals**: record a renewal with suggested new dates; the old dates go to the document's history.
+- **Renewals**: record a renewal with suggested new dates; the old dates go to the document's history. In
+  JSP-IT Business Suite, send the renewal as a task to a checklist or an onboarding and see its status.
 - **Calendar**: a month view of expiry dates (Monday first) and a list of the month's expiries.
 - **Search and filters** by text, category, responsible person, status and archived documents. Filters stay in the
   address, so a filtered list can be bookmarked.
@@ -99,7 +100,7 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.6.0`, or `0.6` for the latest 0.6 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.7.0`, or `0.7` for the latest 0.7 release).
 
 ### Demo data
 
@@ -302,6 +303,37 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (s
   dashboard at another address than the browser, for example `http://portal:8080` inside the suite's Compose
   network.
 
+### Renewals as tasks in other suite apps
+
+With single sign-on and `SUITE_TASK_URLS` (the internal addresses of the apps that take tasks, for example
+`http://checklists:3000,http://onboarding:8080` in the suite), an expiring or expired document offers *Send the
+renewal as a task* to editors and administrators who may change it:
+
+- **Where it goes.** The page asks every app in `SUITE_TASK_URLS` where the person may add tasks
+  (`GET /api/suite/tasks/targets`), for example a new one-off checklist in Business Checklists or an onboarding in
+  progress in Employee Onboarding, and shows an app that is down or refuses as "not reachable right now" without
+  hiding the others.
+- **The task.** `POST /api/suite/tasks` with the title "Renew <document>" ("Uusittava: <document>" in Finnish), a
+  due date the person can change (by default the expiry date, or today for an expired document; the next reminder
+  date is shown as a hint), the expiry date and the document's number, owner and issuer (only the name of a
+  confidential document), the responsible person's email address as the assignee, and a link back to the document.
+  The idempotency key `document-expiry-tracker:renewal:<document id>-<expiry date>:<app>` makes sending the renewal
+  of the same expiry date again to the same app give the same task there; after a renewal, the new expiry date can
+  be sent as a new task.
+- **The status.** The document shows "Sent as a task to <app>: <title>" with a link to the task, who sent it and
+  its status there: not done yet, done (with the date) or cancelled. The tracker asks the apps
+  (`GET /api/suite/tasks?ids=`) when an editor opens the document, at most once a minute per task, and no longer
+  once the task is done or cancelled. A task that is done does **not** renew the document: the new expiry date is
+  still recorded with *Record a renewal*, and the page says so.
+- **Failures.** When the other app is down or refuses, or the person's sign-in for other apps has ended (a password
+  sign-in, or a session from before a restart), the page says so, with a link to sign in again, and nothing is sent
+  or lost. The calls go from the tracker's server with the person's own access token (5 seconds per call, no
+  redirects followed); the other apps' answers are checked and shown as text, and only `http` and `https` links are
+  followed.
+- **Export, import and example data.** The suite export has the sent tasks with their links and status
+  (`documentTasks`), and the import keeps them, rewriting the links with `urlRewrites`. The suite's example data has
+  one renewal sent as a task to Business Checklists, without a link; its status is never asked.
+
 ### Moving to another suite installation
 
 The suite moves an organization's data from one installation to another, for example from a hosted suite to its own
@@ -398,6 +430,7 @@ All settings are environment variables. A value can also be read from a file wit
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in and user and password management when single sign-on is on. |
 | `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the header. With single sign-on also the suite's bell and messages. |
 | `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for the tracker's own calls (the bell and messages), for example `http://portal:8080` in the suite's Compose network. |
+| `SUITE_TASK_URLS` | – | Internal base addresses of the JSP-IT Business Suite apps that take renewals as tasks, comma separated, for example `http://checklists:3000,http://onboarding:8080`. Needs single sign-on; empty hides the feature. See [Renewals as tasks](#renewals-as-tasks-in-other-suite-apps). |
 
 Behind a reverse proxy, pass the original `Host` header (for example `proxy_set_header Host $host;` in nginx): the
 tracker refuses form posts whose `Origin` does not match it.
@@ -421,7 +454,8 @@ take a backup before upgrading.
 - Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
   signature, issuer, audience, expiry and nonce. The suite endpoints (summary, feed, agenda, notifications, demo
   data, export and import) accept only signed access tokens for the tracker's client. The person's tokens for the
-  suite's bell stay in the server's memory and are never sent to the browser or logged.
+  suite's bell and for sending renewals as tasks stay in the server's memory and are never sent to the browser or
+  logged.
 - Passwords are hashed with Argon2id. Five failed sign-ins from one address or for one account block sign-in for 15
   minutes; unknown addresses take as long to check as known ones.
 - Sessions are random tokens stored only as hashes, in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and
@@ -443,7 +477,8 @@ The tracker stores names, email addresses and whatever you write about the docum
 does not store the documents themselves. Logs contain no document details. Nothing is sent anywhere except the
 reminder emails, to the recipients you set, and, in JSP-IT Business Suite, the export that an administrator
 starts to move the data to another suite installation, and the person's own access token, with which the tracker
-asks the suite's dashboard for the person's bell and messages. Use the confidential flag for documents that reveal personal matters,
+asks the suite's dashboard for the person's bell and messages and, when the person sends a renewal as a task, the
+task's text, due date and assignee to the app the person chooses. Use the confidential flag for documents that reveal personal matters,
 and delete documents and users you no longer need.
 
 ## Architecture
@@ -455,7 +490,7 @@ and delete documents and users you no longer need.
 - PDF reports with [go-pdf/fpdf](https://codeberg.org/go-pdf/fpdf); Argon2id from `golang.org/x/crypto`.
 - `internal/domain` has the date, status, reminder and renewal rules; `internal/store` the database;
   `internal/reminders` the scheduler and SMTP; `internal/web` the pages; `internal/export` the reports;
-  `internal/suitebar` the suite's bell and messages.
+  `internal/suitebar` the suite's bell and messages; `internal/suitetasks` the calls that send renewals as tasks.
 
 ## Development
 

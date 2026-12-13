@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -12,7 +13,11 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
 	"github.com/JSP-IT/document-expiry-tracker/internal/reminders"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
+	"github.com/JSP-IT/document-expiry-tracker/internal/suitetasks"
 )
+
+// suiteAppID is the form of a suite app's id.
+var suiteAppID = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 
 // Limits of an import's URL rewrites.
 const (
@@ -20,8 +25,9 @@ const (
 	maxURL         = 500
 )
 
-// applyURLRewrites replaces a leading from with to in the documents' references, the one stored absolute address
-// that may point to a suite app. The longest matching from wins; other text is left alone.
+// applyURLRewrites replaces a leading from with to in the documents' references and the links of tasks sent to
+// other apps, the stored absolute addresses that may point to a suite app. The longest matching from wins; other
+// text is left alone.
 func applyURLRewrites(rewrites []urlRewrite, data *store.SuiteData) error {
 	if len(rewrites) > maxURLRewrites {
 		return fmt.Errorf("urlRewrites: at most %d", maxURLRewrites)
@@ -36,13 +42,19 @@ func applyURLRewrites(rewrites []urlRewrite, data *store.SuiteData) error {
 	}
 	sorted := slices.Clone(rewrites)
 	slices.SortStableFunc(sorted, func(a, b urlRewrite) int { return cmp.Compare(len(b.From), len(a.From)) })
-	for i, d := range data.Documents {
+	rewrite := func(s *string) {
 		for _, rw := range sorted {
-			if rest, ok := strings.CutPrefix(d.Reference, rw.From); ok {
-				data.Documents[i].Reference = rw.To + rest
-				break
+			if rest, ok := strings.CutPrefix(*s, rw.From); ok {
+				*s = rw.To + rest
+				return
 			}
 		}
+	}
+	for i := range data.Documents {
+		rewrite(&data.Documents[i].Reference)
+	}
+	for i := range data.DocumentTasks {
+		rewrite(&data.DocumentTasks[i].TaskURL)
 	}
 	return nil
 }
@@ -265,6 +277,44 @@ func validateSuiteImport(users []store.SuiteUser, data *store.SuiteData) error {
 			return err
 		}
 		deliveries[d.ID], keys[key] = true, true
+	}
+
+	sent := map[string]bool{}
+	for i, t := range data.DocumentTasks {
+		at := fmt.Sprintf("data.documentTasks[%d]", i)
+		key := fmt.Sprintf("%d|%s|%s", t.DocumentID, t.ExpiryDate, t.App)
+		switch {
+		case !documents[t.DocumentID]:
+			return fmt.Errorf("%s.documentId: unknown document %d", at, t.DocumentID)
+		case !suiteAppID.MatchString(t.App):
+			return fmt.Errorf("%s.app: an app id", at)
+		case strings.TrimSpace(t.AppName) == "" || tooLong(t.AppName, 200) || hasControl(t.AppName, false):
+			return fmt.Errorf("%s.appName: required, at most 200 characters", at)
+		case strings.TrimSpace(t.TaskID) == "" || tooLong(t.TaskID, 200) || hasControl(t.TaskID, false):
+			return fmt.Errorf("%s.taskId: required, at most 200 characters", at)
+		case t.TaskURL != "" && !suitetasks.WebAddress(t.TaskURL):
+			return fmt.Errorf("%s.taskUrl: an http or https address or empty", at)
+		case strings.TrimSpace(t.Title) == "" || tooLong(t.Title, 200) || hasControl(t.Title, false):
+			return fmt.Errorf("%s.title: required, at most 200 characters", at)
+		case t.Status != "" && t.Status != store.TaskOpen && t.Status != store.TaskDone && t.Status != store.TaskCancelled:
+			return fmt.Errorf("%s.status: empty, open, done or cancelled", at)
+		case sent[key]:
+			return fmt.Errorf("%s: the same renewal sent to the same app twice", at)
+		}
+		if _, err := date(at+".expiryDate", &t.ExpiryDate, true); err != nil {
+			return err
+		}
+		if err := cmp.Or(userRef(at+".sentBy", t.SentBy), timestamp(at+".sentAt", t.SentAt)); err != nil {
+			return err
+		}
+		if t.Status != store.TaskDone {
+			data.DocumentTasks[i].DoneAt = nil
+		} else if t.DoneAt != nil {
+			if err := timestamp(at+".doneAt", *t.DoneAt); err != nil {
+				return err
+			}
+		}
+		sent[key] = true
 	}
 
 	if org := data.Settings.OrgName; tooLong(org, 100) || hasControl(org, false) {

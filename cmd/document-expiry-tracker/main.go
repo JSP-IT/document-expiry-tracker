@@ -9,9 +9,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -108,6 +110,31 @@ type config struct {
 
 	// SuiteInternalURL is the dashboard's address for the server's calls (the suite bar); empty: SuiteURL.
 	SuiteInternalURL string
+	// SuiteTaskURLs are the internal base addresses of the suite apps that take renewals as tasks.
+	SuiteTaskURLs []string
+}
+
+// baseURLs reads a comma-separated list of absolute http or https base addresses without a query, fragment or user
+// name. Empty entries and repeats are left out, and so is a trailing slash.
+func baseURLs(name, value string) ([]string, error) {
+	var out []string
+	for _, part := range strings.Split(value, ",") {
+		v := strings.TrimRight(strings.TrimSpace(part), "/")
+		if v == "" {
+			continue
+		}
+		u, err := url.Parse(v)
+		switch {
+		case err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https"):
+			return nil, fmt.Errorf("%s must be absolute http:// or https:// addresses separated by commas", name)
+		case u.RawQuery != "" || u.Fragment != "" || u.User != nil:
+			return nil, fmt.Errorf("%s must not have a query, fragment or user name", name)
+		}
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 func loadConfig(getenv func(string) string) (config, error) {
@@ -211,6 +238,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 	c.SuiteInternalURL = strings.TrimRight(get("SUITE_INTERNAL_URL", ""), "/")
 	if c.SuiteInternalURL != "" && !strings.HasPrefix(c.SuiteInternalURL, "https://") && !strings.HasPrefix(c.SuiteInternalURL, "http://") {
 		errs = append(errs, errors.New("SUITE_INTERNAL_URL must start with https:// or http://"))
+	}
+	if c.SuiteTaskURLs, err = baseURLs("SUITE_TASK_URLS", getenv("SUITE_TASK_URLS")); err != nil {
+		errs = append(errs, err)
 	}
 
 	c.SMTP = reminders.SMTPConfig{
@@ -338,11 +368,13 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	if cfg.SSO.Issuer != "" {
 		ssoClient = sso.New(cfg.SSO, nil)
 		log.Info("single sign-on on", "issuer", cfg.SSO.Issuer, "client", cfg.SSO.ClientID, "password sign-in", cfg.LocalLogin)
+	} else if len(cfg.SuiteTaskURLs) > 0 {
+		log.Warn("SUITE_TASK_URLS is ignored without single sign-on (OIDC_ISSUER)")
 	}
 	srv, err := web.New(web.Config{CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy, SessionIdle: cfg.SessionIdle,
 		SessionMax: cfg.SessionMax, Location: time.Local, DefaultLang: cfg.DefaultLang, BaseURL: cfg.BaseURL, Version: version,
 		SSO: ssoClient, NoLocalLogin: !cfg.LocalLogin, SSOProviderName: cfg.SSOName, SuiteURL: cfg.SuiteURL,
-		SuiteInternalURL: cfg.SuiteInternalURL},
+		SuiteInternalURL: cfg.SuiteInternalURL, SuiteTaskURLs: cfg.SuiteTaskURLs},
 		st, mailer, scheduler, log)
 	if err != nil {
 		return err

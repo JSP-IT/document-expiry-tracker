@@ -28,6 +28,7 @@ type env struct {
 	t       *testing.T
 	st      *store.Store
 	ts      *httptest.Server
+	srv     *Server
 	admin   int64
 	editor  int64
 	viewer  int64
@@ -92,6 +93,7 @@ func newEnvWith(t *testing.T, configure func(*Config)) *env {
 		t.Fatal(err)
 	}
 	srv.Now = func() time.Time { return testNow }
+	e.srv = srv
 	e.ts = httptest.NewServer(srv.Handler())
 	t.Cleanup(e.ts.Close)
 	return e

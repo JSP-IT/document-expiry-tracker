@@ -105,6 +105,9 @@ type config struct {
 	SuiteURL      string
 	LogLevel      slog.Level
 	DemoData      bool
+
+	// SuiteInternalURL is the dashboard's address for the server's calls (the suite bar); empty: SuiteURL.
+	SuiteInternalURL string
 }
 
 func loadConfig(getenv func(string) string) (config, error) {
@@ -204,6 +207,10 @@ func loadConfig(getenv func(string) string) (config, error) {
 	}
 	if c.SuiteURL != "" && !strings.HasPrefix(c.SuiteURL, "https://") && !strings.HasPrefix(c.SuiteURL, "http://") {
 		errs = append(errs, errors.New("SUITE_URL must start with https:// or http://"))
+	}
+	c.SuiteInternalURL = strings.TrimRight(get("SUITE_INTERNAL_URL", ""), "/")
+	if c.SuiteInternalURL != "" && !strings.HasPrefix(c.SuiteInternalURL, "https://") && !strings.HasPrefix(c.SuiteInternalURL, "http://") {
+		errs = append(errs, errors.New("SUITE_INTERNAL_URL must start with https:// or http://"))
 	}
 
 	c.SMTP = reminders.SMTPConfig{
@@ -334,7 +341,8 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	}
 	srv, err := web.New(web.Config{CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy, SessionIdle: cfg.SessionIdle,
 		SessionMax: cfg.SessionMax, Location: time.Local, DefaultLang: cfg.DefaultLang, BaseURL: cfg.BaseURL, Version: version,
-		SSO: ssoClient, NoLocalLogin: !cfg.LocalLogin, SSOProviderName: cfg.SSOName, SuiteURL: cfg.SuiteURL},
+		SSO: ssoClient, NoLocalLogin: !cfg.LocalLogin, SSOProviderName: cfg.SSOName, SuiteURL: cfg.SuiteURL,
+		SuiteInternalURL: cfg.SuiteInternalURL},
 		st, mailer, scheduler, log)
 	if err != nil {
 		return err

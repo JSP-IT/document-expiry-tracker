@@ -19,7 +19,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.5.1** (a security update). Version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.6.0.** Version 0.6 sends the tracker's notifications to the bell of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -99,7 +99,7 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.5.1`, or `0.5` for the latest 0.5 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.6.0`, or `0.6` for the latest 0.6 release).
 
 ### Demo data
 
@@ -279,6 +279,29 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (s
   agenda show them like other documents.
 - **Suite export and import.** See [Moving to another suite installation](#moving-to-another-suite-installation).
 
+### Notifications and messages in the suite
+
+- **Notifications for the suite's bell.** `GET /api/suite/notifications?since=<RFC 3339 time>` (by default 30 days
+  back) gives the suite dashboard what the person should know, newest first, at most 100: a reminder step of a
+  document the person gets reminders of (`document_reminder`, one per document, its time the day of the latest step
+  reached, so each later step makes it new again), such a document that has expired (`document_expired`, from the
+  day after its expiry date) and a renewal that someone else recorded of a document the person is responsible for
+  (`document_renewed_by_other`). The recipients and steps are those of the reminder emails; a document without
+  reminder steps sends none. Only documents the person may see are included, and nothing the person did
+  themselves. It works like the summary: the same tokens, roles and languages, 404 without single sign-on, 400 for
+  an invalid `since`.
+- **The suite's bell and messages in the tracker.** With single sign-on and `SUITE_URL`, each page shows next to
+  the link back to the suite a bell with the person's number of unread notifications, which opens the suite's
+  notification panel, and the suite administrators' messages as notices under the top bar, each with a "Dismiss"
+  button. The page's script asks the tracker (`GET /suite-bar`, refreshed every five minutes while the page is
+  visible), and the tracker asks the dashboard with the person's own access token, at most once a minute per
+  session and with a 3-second limit. The tokens from single sign-on are kept in the tracker's memory only, never in
+  the browser or in logs, refreshed when they expire within 30 seconds and forgotten at sign-out; after a restart,
+  or after a password sign-in, the bell appears again at the next single sign-on. When the dashboard is down, slow
+  or refuses, the page shows only the link back to the suite. Set `SUITE_INTERNAL_URL` when the tracker reaches the
+  dashboard at another address than the browser, for example `http://portal:8080` inside the suite's Compose
+  network.
+
 ### Moving to another suite installation
 
 The suite moves an organization's data from one installation to another, for example from a hosted suite to its own
@@ -373,7 +396,8 @@ All settings are environment variables. A value can also be read from a file wit
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`). |
 | `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in and user and password management when single sign-on is on. |
-| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the header. |
+| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the header. With single sign-on also the suite's bell and messages. |
+| `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for the tracker's own calls (the bell and messages), for example `http://portal:8080` in the suite's Compose network. |
 
 Behind a reverse proxy, pass the original `Host` header (for example `proxy_set_header Host $host;` in nginx): the
 tracker refuses form posts whose `Origin` does not match it.
@@ -395,8 +419,9 @@ take a backup before upgrading.
 ## Security
 
 - Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
-  signature, issuer, audience, expiry and nonce. The suite endpoints (summary, feed, agenda, demo data, export and
-  import) accept only signed access tokens for the tracker's client.
+  signature, issuer, audience, expiry and nonce. The suite endpoints (summary, feed, agenda, notifications, demo
+  data, export and import) accept only signed access tokens for the tracker's client. The person's tokens for the
+  suite's bell stay in the server's memory and are never sent to the browser or logged.
 - Passwords are hashed with Argon2id. Five failed sign-ins from one address or for one account block sign-in for 15
   minutes; unknown addresses take as long to check as known ones.
 - Sessions are random tokens stored only as hashes, in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and
@@ -417,7 +442,8 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 The tracker stores names, email addresses and whatever you write about the documents, all in your own database. It
 does not store the documents themselves. Logs contain no document details. Nothing is sent anywhere except the
 reminder emails, to the recipients you set, and, in JSP-IT Business Suite, the export that an administrator
-starts to move the data to another suite installation. Use the confidential flag for documents that reveal personal matters,
+starts to move the data to another suite installation, and the person's own access token, with which the tracker
+asks the suite's dashboard for the person's bell and messages. Use the confidential flag for documents that reveal personal matters,
 and delete documents and users you no longer need.
 
 ## Architecture
@@ -428,7 +454,8 @@ and delete documents and users you no longer need.
   start, WAL mode and foreign keys.
 - PDF reports with [go-pdf/fpdf](https://codeberg.org/go-pdf/fpdf); Argon2id from `golang.org/x/crypto`.
 - `internal/domain` has the date, status, reminder and renewal rules; `internal/store` the database;
-  `internal/reminders` the scheduler and SMTP; `internal/web` the pages; `internal/export` the reports.
+  `internal/reminders` the scheduler and SMTP; `internal/web` the pages; `internal/export` the reports;
+  `internal/suitebar` the suite's bell and messages.
 
 ## Development
 

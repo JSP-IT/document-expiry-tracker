@@ -314,6 +314,66 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 }
 
+func TestPeekSessionRecordsNoActivity(t *testing.T) {
+	f := newFixture(t)
+	token, err := f.s.CreateSession(ctx, f.editor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := f.now
+	// The suite bar's refreshes every few minutes do not keep the session alive.
+	for range 3 {
+		f.now = f.now.Add(20 * time.Minute)
+		if _, err := f.s.PeekSession(ctx, token, time.Hour, 24*time.Hour); err != nil {
+			t.Fatalf("peek: %v", err)
+		}
+	}
+	f.now = f.now.Add(20 * time.Minute)
+	if _, err := f.s.PeekSession(ctx, token, time.Hour, 24*time.Hour); !errors.Is(err, ErrNotFound) {
+		t.Fatal("peeking kept an idle session alive")
+	}
+	// A page view does.
+	f.now = start
+	token, _ = f.s.CreateSession(ctx, f.editor)
+	for range 4 {
+		f.now = f.now.Add(20 * time.Minute)
+		if _, err := f.s.SessionByToken(ctx, token, time.Hour, 24*time.Hour); err != nil {
+			t.Fatalf("page view: %v", err)
+		}
+	}
+}
+
+func TestRenewalsByOthers(t *testing.T) {
+	f := newFixture(t)
+	doc, err := f.s.CreateDocument(ctx, DocumentInput{Title: "Permit", ExpiryDate: domain.MustDate("2027-01-01"), ResponsibleID: f.viewer}, f.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renew := func(by int64) {
+		t.Helper()
+		f.now = f.now.Add(time.Minute)
+		if err := f.s.Renew(ctx, doc, domain.MustDate("2026-12-01"), domain.Date{}, domain.MustDate("2028-01-01"), "", by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	from := f.now
+	renew(f.editor)
+	renew(f.viewer)
+	renew(0)
+	renew(f.admin)
+	got, titles, err := f.s.RenewalsByOthers(ctx, f.viewer, from, f.now.Add(time.Second), 10)
+	if err != nil || len(got) != 2 || got[0].RenewedBy != "adm" || got[1].RenewedBy != "edi" || titles[doc] != "Permit" ||
+		!got[0].CreatedAt.After(got[1].CreatedAt) {
+		t.Fatalf("renewals by others: %+v %v %v", got, titles, err)
+	}
+	if got, _, _ := f.s.RenewalsByOthers(ctx, f.editor, from, f.now.Add(time.Second), 10); len(got) != 0 {
+		t.Errorf("renewals of documents the editor is not responsible for: %+v", got)
+	}
+	if got, _, _ := f.s.RenewalsByOthers(ctx, f.viewer, from, f.now.Add(time.Second), 1); len(got) != 1 {
+		t.Errorf("limit: %d", len(got))
+	}
+}
+
 func TestFileDatabaseBackupAndReopen(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "tracker.db")

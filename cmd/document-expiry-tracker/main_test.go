@@ -31,12 +31,13 @@ func TestLoadConfig(t *testing.T) {
 	os.WriteFile(secret, []byte("s3cret\n"), 0o600)
 	c, err := loadConfig(env(map[string]string{"BASE_URL": "https://tracker.example.com/", "DEFAULT_LANGUAGE": "fi",
 		"SMTP_HOST": "smtp.example.com", "SMTP_PORT": "465", "SMTP_SECURITY": "TLS", "SMTP_USERNAME": "u",
-		"SMTP_PASSWORD_FILE": secret, "SMTP_FROM": "Tracker <tracker@example.com>", "REMINDER_INTERVAL_MINUTES": "15"}))
+		"SMTP_PASSWORD_FILE": secret, "SMTP_FROM": "Tracker <tracker@example.com>", "REMINDER_INTERVAL_MINUTES": "15",
+		"SUITE_URL": "https://apps.example.com/", "SUITE_INTERNAL_URL": "http://portal:8080/"}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.BaseURL != "https://tracker.example.com" || !c.CookieSecure || c.SMTP.Password != "s3cret" || c.SMTP.Security != "tls" ||
-		c.ReminderEvery != 15*time.Minute {
+		c.ReminderEvery != 15*time.Minute || c.SuiteURL != "https://apps.example.com" || c.SuiteInternalURL != "http://portal:8080" {
 		t.Errorf("config: %+v", c)
 	}
 }
@@ -44,11 +45,12 @@ func TestLoadConfig(t *testing.T) {
 func TestLoadConfigErrors(t *testing.T) {
 	_, err := loadConfig(env(map[string]string{"PORT": "99999", "DEFAULT_LANGUAGE": "sv", "COOKIE_SECURE": "maybe",
 		"BASE_URL": "tracker.example.com", "SMTP_HOST": "smtp.example.com", "SMTP_FROM": "x", "LOG_LEVEL": "loud",
-		"REMINDER_INTERVAL_MINUTES": "1"}))
+		"REMINDER_INTERVAL_MINUTES": "1", "SUITE_INTERNAL_URL": "portal:8080"}))
 	if err == nil {
 		t.Fatal("no error")
 	}
-	for _, want := range []string{"PORT", "DEFAULT_LANGUAGE", "COOKIE_SECURE", "BASE_URL", "SMTP_FROM", "LOG_LEVEL", "REMINDER_INTERVAL_MINUTES"} {
+	for _, want := range []string{"PORT", "DEFAULT_LANGUAGE", "COOKIE_SECURE", "BASE_URL", "SMTP_FROM", "LOG_LEVEL", "REMINDER_INTERVAL_MINUTES",
+		"SUITE_INTERNAL_URL"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %s: %v", want, err)
 		}

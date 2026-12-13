@@ -393,6 +393,37 @@ func (s *Store) RecentRenewals(ctx context.Context, limit int, v Viewer) ([]Rene
 	return out, titles, rows.Err()
 }
 
+// RenewalsByOthers returns the renewals recorded from from up to (not including) to of the documents userID is
+// responsible for, recorded by another user, the latest first, with the documents' titles. Renewals without a
+// recorded user are left out: they may be the person's own.
+func (s *Store) RenewalsByOthers(ctx context.Context, userID int64, from, to time.Time, limit int) ([]Renewal, map[int64]string, error) {
+	bounds := []any{userID, userID, from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339), limit}
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.document_id, d.title, r.renewed_on, r.new_expiry_date, COALESCE(u.name, ''), r.created_at
+		FROM renewals r JOIN documents d ON d.id = r.document_id LEFT JOIN users u ON u.id = r.renewed_by
+		WHERE d.responsible_user_id = ? AND r.renewed_by IS NOT NULL AND r.renewed_by != ? AND r.created_at >= ? AND r.created_at < ?
+		ORDER BY r.created_at DESC, r.id DESC LIMIT ?`, bounds...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var out []Renewal
+	titles := map[int64]string{}
+	for rows.Next() {
+		var r Renewal
+		var title, on, ne string
+		var created sql.NullString
+		if err := rows.Scan(&r.ID, &r.DocumentID, &title, &on, &ne, &r.RenewedBy, &created); err != nil {
+			return nil, nil, err
+		}
+		r.RenewedOn, _ = domain.ParseDate(on)
+		r.NewExpiryDate, _ = domain.ParseDate(ne)
+		r.CreatedAt = parseTime(created)
+		titles[r.DocumentID] = title
+		out = append(out, r)
+	}
+	return out, titles, rows.Err()
+}
+
 // RenewalsRecorded returns the renewals recorded from from up to (not including) to of documents the viewer may
 // see, the earliest first, with the documents' titles.
 func (s *Store) RenewalsRecorded(ctx context.Context, from, to time.Time, v Viewer) ([]Renewal, map[int64]string, error) {

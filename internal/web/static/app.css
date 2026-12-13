@@ -8,6 +8,7 @@
   --det-valid-bg: #e3f4e9;
   --det-none: #4a5563;
   --det-none-bg: #eceff3;
+  --det-badge-text: #ffffff;
   --pico-font-size: 100%;
 }
 
@@ -21,6 +22,7 @@
     --det-valid-bg: #15391f;
     --det-none: #c2cad4;
     --det-none-bg: #2b323b;
+    --det-badge-text: #1b0006;
   }
 }
 
@@ -487,3 +489,64 @@ table.cal td.today .cal-day {
 a.sso[role="button"] { width: 100%; }
 .or { text-align: center; margin-block: 1rem; }
 .suite-link { font-size: 0.9rem; white-space: nowrap; }
+
+/* Suite bar: the bell next to the link back to the suite, and the administrators' messages under the top bar. */
+.suite-bell-item[hidden],
+.suite-banners[hidden],
+.suite-badge[hidden] {
+  display: none;
+}
+.suite-bell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--pico-color);
+  text-decoration: none;
+}
+.suite-bell:hover,
+.suite-bell:focus-visible {
+  color: var(--pico-primary);
+}
+.suite-bell svg {
+  flex: none;
+}
+.suite-badge {
+  display: inline-block;
+  min-width: 1.4rem;
+  padding: 0 0.35rem;
+  border-radius: 1rem;
+  background: var(--det-expired);
+  color: var(--det-badge-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4rem;
+  text-align: center;
+}
+.suite-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: -0.75rem;
+  margin-bottom: 1.5rem;
+}
+.suite-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.suite-banner p {
+  margin: 0;
+  flex: 1 1 20rem;
+  overflow-wrap: anywhere;
+}
+.suite-banner button {
+  width: auto;
+  margin: 0;
+  padding: 0.3rem 0.9rem;
+}
+.flash-warning {
+  background: var(--det-expiring-bg);
+  border-color: var(--det-expiring);
+}

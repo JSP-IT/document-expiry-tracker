@@ -6,6 +6,28 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
+### Added
+
+- `GET /api/suite/notifications`: the person's notifications for the bell of JSP-IT Business Suite, newest first:
+  reminder steps of documents the person gets reminders of (one notification per document that comes back at each
+  later step), those documents once they have expired, and renewals that someone else recorded of documents the
+  person is responsible for. Only documents the person may see, never what the person did themselves, in Finnish
+  and English, `since` (by default 30 days back) and at most 100 items.
+- The suite's bell and the administrators' messages in the tracker's pages: with single sign-on and `SUITE_URL`,
+  a bell with the number of unread notifications next to the link back to the suite, opening the suite's
+  notification panel, and the messages as notices under the top bar with "Read more" and "Dismiss". They load
+  after the page, refresh every five minutes while the page is visible, and stay away when the dashboard is down,
+  slow or refuses. Keyboard and screen reader friendly, in light and dark mode.
+- `SUITE_INTERNAL_URL`: the dashboard's address for the tracker's own calls, by default `SUITE_URL`.
+
+### Changed
+
+- Single sign-on keeps the person's access and refresh tokens in the server's memory (never in the browser or in
+  logs) when `SUITE_URL` is set, refreshes them when they expire within 30 seconds and forgets them at sign-out.
+  The bell's own refreshes do not count as activity, so an open page does not keep an idle session alive.
+
 ## [0.5.1] - 2026-12-11
 
 ### Security
@@ -127,7 +149,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.4.0...v0.4.1

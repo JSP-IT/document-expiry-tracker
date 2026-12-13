@@ -94,6 +94,14 @@ type SuiteDocument struct {
 	UpdatedAt       string  `json:"updatedAt"`
 	CreatedBy       *string `json:"createdBy"` // user ref
 	UpdatedBy       *string `json:"updatedBy"` // user ref
+	// SourceApp, SourceTitle and SourceURL are the record in another suite app that the document was made from;
+	// SuiteKey (null for none) and SuiteFingerprint are that app's idempotency key, per CreatedBy, and the hash of
+	// its request. Since 0.8.0; older exports have none.
+	SourceApp        string  `json:"sourceApp"`
+	SourceTitle      string  `json:"sourceTitle"`
+	SourceURL        string  `json:"sourceUrl"`
+	SuiteKey         *string `json:"suiteKey"`
+	SuiteFingerprint string  `json:"suiteFingerprint"`
 }
 
 // SuiteRenewal is an entry of a document's renewal history.
@@ -194,15 +202,18 @@ func (s *Store) SuiteExport(ctx context.Context) ([]SuiteUser, SuiteData, error)
 	}
 
 	if err := scanAll(ctx, tx, `SELECT id, title, category_id, identifier, owner, responsible_user_id, issuer, issue_date, expiry_date,
-		reminder_days, renewal_months, reference, notes, extra_recipients, confidential, archived, created_at, updated_at, created_by, updated_by
+		reminder_days, renewal_months, reference, notes, extra_recipients, confidential, archived, created_at, updated_at, created_by, updated_by,
+		source_app, source_title, source_url, suite_key, suite_fingerprint
 		FROM documents ORDER BY id`, func(rows *sql.Rows) error {
 		var d SuiteDocument
 		var category, responsible, months, createdBy, updatedBy sql.NullInt64
-		var issue, expiry, days sql.NullString
+		var issue, expiry, days, key sql.NullString
 		if err := rows.Scan(&d.ID, &d.Title, &category, &d.Identifier, &d.Owner, &responsible, &d.Issuer, &issue, &expiry, &days, &months,
-			&d.Reference, &d.Notes, &d.ExtraRecipients, &d.Confidential, &d.Archived, &d.CreatedAt, &d.UpdatedAt, &createdBy, &updatedBy); err != nil {
+			&d.Reference, &d.Notes, &d.ExtraRecipients, &d.Confidential, &d.Archived, &d.CreatedAt, &d.UpdatedAt, &createdBy, &updatedBy,
+			&d.SourceApp, &d.SourceTitle, &d.SourceURL, &key, &d.SuiteFingerprint); err != nil {
 			return err
 		}
+		d.SuiteKey = nullText(key)
 		if category.Valid {
 			d.CategoryID = &category.Int64
 		}
@@ -434,10 +445,11 @@ func (s *Store) SuiteImport(ctx context.Context, users []SuiteUser, data SuiteDa
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO documents (id, title, category_id, identifier, owner, responsible_user_id, issuer,
 				issue_date, expiry_date, reminder_days, renewal_months, reference, notes, extra_recipients, confidential, archived,
-				created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				created_at, updated_at, created_by, updated_by, source_app, source_title, source_url, suite_key, suite_fingerprint)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				d.ID, d.Title, category, d.Identifier, d.Owner, ref(d.Responsible), d.Issuer, text(d.IssueDate), text(d.ExpiryDate),
 				days, months, d.Reference, d.Notes, d.ExtraRecipients, d.Confidential, d.Archived, utcText(d.CreatedAt), utcText(d.UpdatedAt),
-				ref(d.CreatedBy), ref(d.UpdatedBy)); err != nil {
+				ref(d.CreatedBy), ref(d.UpdatedBy), d.SourceApp, d.SourceTitle, d.SourceURL, text(d.SuiteKey), d.SuiteFingerprint); err != nil {
 				return err
 			}
 		}

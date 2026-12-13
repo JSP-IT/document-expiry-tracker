@@ -9,7 +9,9 @@ import (
 
 	"github.com/JSP-IT/document-expiry-tracker/internal/auth"
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
+	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
+	"github.com/JSP-IT/document-expiry-tracker/internal/suitetasks"
 )
 
 // --- dashboard ---
@@ -247,6 +249,29 @@ type showData struct {
 	Tasks       []taskView
 	CanSendTask bool
 	TaskRefresh bool
+	// Source is the record in another suite app that the document was made from, or nil.
+	Source *sourceView
+}
+
+// sourceView is the "From <app>: <title>" line of a document made by another app, with a link when its address is
+// an http or https one.
+type sourceView struct {
+	Text string
+	URL  string
+}
+
+func documentSource(l i18n.Localizer, src store.DocumentSource) *sourceView {
+	if src.App == "" {
+		return nil
+	}
+	v := &sourceView{Text: l.T("source.from_app", suiteAppName(src.App))}
+	if src.Title != "" {
+		v.Text = l.T("source.from", suiteAppName(src.App), src.Title)
+	}
+	if suitetasks.WebAddress(src.URL) {
+		v.URL = src.URL
+	}
+	return v
 }
 
 type renewalForm struct {
@@ -263,7 +288,7 @@ func suggestRenewal(d store.Document, today domain.Date) renewalForm {
 }
 
 func (s *Server) showData(r *http.Request, req *request, d store.Document) (showData, error) {
-	data := showData{Doc: d, Renewal: suggestRenewal(d, s.today())}
+	data := showData{Doc: d, Renewal: suggestRenewal(d, s.today()), Source: documentSource(req.l, d.Source)}
 	tasks, err := s.store.DocumentTasks(r.Context(), d.ID)
 	if err != nil {
 		return data, err

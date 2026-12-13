@@ -6,6 +6,31 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-13
+
+### Added
+
+- **Documents from other suite apps**: with single sign-on, other JSP-IT Business Suite apps add documents that
+  expire to the tracker with the person's own access token, such as the insurance certificate or licence a contract
+  in Contract Reminder requires or a newcomer's work permit in Employee Onboarding (integration contract 1,
+  "Document endpoints"):
+  - `GET /api/suite/documents/targets` lists the categories a new document can go to, and *No category*; a viewer,
+    who may not add documents, gets an empty list.
+  - `POST /api/suite/documents` adds a document with its title, category, number, owner, issuer, dates, responsible
+    person (an active user with the email address, or else the caller), notes and source. Editors and administrators
+    may post. The values are checked as the document form checks them. `Idempotency-Key` gives the same document for
+    the same key and body from the same person (200 with `Idempotent-Replayed: true`) and 422
+    `idempotency_key_reused` for another body.
+  - `GET /api/suite/documents?ids=` tells how up to 50 documents are doing: expiry date, status (valid, expiring,
+    expired, no expiry date or archived), the date of the latest renewal, the responsible person and the address.
+    Confidential documents only to administrators and their responsible person.
+  - Errors follow the JSP-IT interoperability standard 1.0.0: `{"error", "message"}` in the language of
+    `Accept-Language`, with `issues` for `validation`.
+- A document made by another app shows "From <app>: <title>" with a link back.
+- The suite export and import keep each document's source and idempotency key (`sourceApp`, `sourceTitle`,
+  `sourceUrl`, `suiteKey`, `suiteFingerprint`; `sourceUrl` rewritten with `urlRewrites`), and the suite's example data
+  has two documents from other apps, without links.
+
 ## [0.7.0] - 2026-12-13
 
 ### Added
@@ -173,7 +198,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.0...v0.5.1

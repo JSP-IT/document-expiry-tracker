@@ -47,6 +47,8 @@ type suiteDoc struct {
 	renewedToday     bool // the latest renewal was recorded today, by todayBy
 	todayBy          int
 	sentAsTask       bool // the renewal was sent as a task to Business Checklists yesterday, by the responsible person
+	// sourceApp is the app the document was made from, with the record's title there in English and Finnish.
+	sourceApp, sourceEN, sourceFI string
 }
 
 var suiteIssuersFI = map[string]string{"Tachograph workshop": "Ajopiirturikorjaamo"}
@@ -61,7 +63,8 @@ var suiteDocs = []suiteDoc{
 		ownerEN: "Lifting platform", ownerFI: "Henkilönostin", responsible: caller, issuer: "Inspection company", expiresIn: -3,
 		sentAsTask: true},
 	{en: "Liability insurance certificate", fi: "Vastuuvakuutustodistus", category: 4, identifier: "POL-772001",
-		ownerEN: "Example Ltd", ownerFI: "Esimerkki Oy", responsible: caller, issuer: "Insurance company", expiresIn: 14, renewals: 1},
+		ownerEN: "Example Ltd", ownerFI: "Esimerkki Oy", responsible: caller, issuer: "Insurance company", expiresIn: 14, renewals: 1,
+		sourceApp: "contract-reminder", sourceEN: "Property maintenance contract, Koivurinne", sourceFI: "Kiinteistöhuoltosopimus, Koivurinne"},
 	{en: "Emergency plan review", fi: "Pelastussuunnitelman tarkistus", category: 1,
 		ownerEN: "Main office", ownerFI: "Pääkonttori", responsible: caller, expiresIn: 30},
 	{en: "Fire alarm system inspection", fi: "Paloilmoitinjärjestelmän määräaikaistarkastus", category: 2, identifier: "PIL-5521",
@@ -76,7 +79,8 @@ var suiteDocs = []suiteDoc{
 	{en: "Hot work card", fi: "Tulityökortti", category: 1, identifier: "TT-48213", ownerEN: "Anna Lindqvist", ownerFI: "Anna Lindqvist",
 		responsible: maija, issuer: "Training provider", expiresIn: -12, renewals: 1},
 	{en: "Occupational safety card", fi: "Työturvallisuuskortti", category: 1, identifier: "TTK-90122", ownerEN: "Mikko Rantanen",
-		ownerFI: "Mikko Rantanen", responsible: maija, issuer: "Training provider", expiresIn: 21},
+		ownerFI: "Mikko Rantanen", responsible: maija, issuer: "Training provider", expiresIn: 21,
+		sourceApp: "employee-onboarding", sourceEN: "Onboarding: Mikko Rantanen", sourceFI: "Perehdytys: Mikko Rantanen"},
 	{en: "First aid card", fi: "Ensiapukortti", category: 0, identifier: "EA-55710", ownerEN: "Sanna Koivisto", ownerFI: "Sanna Koivisto",
 		responsible: maija, issuer: "First aid trainer", expiresIn: 75, renewals: 1},
 	{en: "Fire extinguishers annual service", fi: "Käsisammuttimien vuosihuolto", category: 2, ownerEN: "Main office",
@@ -192,11 +196,18 @@ func Suite(lang string, now time.Time, loc *time.Location) store.DemoData {
 			task = &store.DemoTask{App: "business-checklists", AppName: "Business Checklists",
 				Title: i18n.For(lang).T("task.title", title), SentAt: at(today.AddDays(-1), 14, 10), By: d.responsible}
 		}
+		var source *store.DocumentSource
+		if d.sourceApp != "" {
+			source = &store.DocumentSource{App: d.sourceApp, Title: d.sourceEN}
+			if lang == "fi" {
+				source.Title = d.sourceFI
+			}
+		}
 		data.Documents = append(data.Documents, store.DemoDocument{
 			Input: store.DocumentInput{Title: title, Identifier: d.identifier, Owner: owner, Issuer: issuer, IssueDate: first,
 				ExpiryDate: firstExpiry, Confidential: d.confidential},
 			Category: d.category, Responsible: d.responsible, Archived: d.archived, CreatedAt: created, Renewals: renewals,
-			Task: task,
+			Task: task, Source: source,
 		})
 	}
 	return data

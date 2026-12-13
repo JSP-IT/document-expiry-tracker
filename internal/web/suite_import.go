@@ -52,6 +52,7 @@ func applyURLRewrites(rewrites []urlRewrite, data *store.SuiteData) error {
 	}
 	for i := range data.Documents {
 		rewrite(&data.Documents[i].Reference)
+		rewrite(&data.Documents[i].SourceURL)
 	}
 	for i := range data.DocumentTasks {
 		rewrite(&data.DocumentTasks[i].TaskURL)
@@ -157,8 +158,33 @@ func validateSuiteImport(users []store.SuiteUser, data *store.SuiteData) error {
 	}
 
 	documents := map[int64]bool{}
+	suiteKeys := map[string]bool{}
 	for i, d := range data.Documents {
 		at := fmt.Sprintf("data.documents[%d]", i)
+		if d.SuiteKey != nil && *d.SuiteKey == "" {
+			data.Documents[i].SuiteKey, d.SuiteKey = nil, nil
+		}
+		keyOf := ""
+		if d.SuiteKey != nil && d.CreatedBy != nil {
+			keyOf = *d.CreatedBy + "|" + *d.SuiteKey
+		}
+		switch {
+		case d.SourceApp != "" && !suiteAppID.MatchString(d.SourceApp):
+			return fmt.Errorf("%s.sourceApp: an app id or empty", at)
+		case tooLong(d.SourceTitle, maxSourceTitle) || hasControl(d.SourceTitle, false):
+			return fmt.Errorf("%s.sourceTitle: at most %d characters", at, maxSourceTitle)
+		case d.SourceURL != "" && !suitetasks.WebAddress(d.SourceURL):
+			return fmt.Errorf("%s.sourceUrl: an http or https address or empty", at)
+		case d.SuiteKey != nil && !suitetasks.IDPattern.MatchString(*d.SuiteKey):
+			return fmt.Errorf("%s.suiteKey: an idempotency key or null", at)
+		case keyOf != "" && suiteKeys[keyOf]:
+			return fmt.Errorf("%s.suiteKey: the same key twice from one person", at)
+		case tooLong(d.SuiteFingerprint, 100) || hasControl(d.SuiteFingerprint, false):
+			return fmt.Errorf("%s.suiteFingerprint: at most 100 characters", at)
+		}
+		if keyOf != "" {
+			suiteKeys[keyOf] = true
+		}
 		switch {
 		case d.ID <= 0:
 			return fmt.Errorf("%s.id: must be a positive number", at)

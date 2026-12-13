@@ -19,7 +19,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.7.0.** Version 0.7 sends the renewal of an expiring document as a task to Business Checklists or Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the task's status on the document; version 0.6 sends the tracker's notifications to the bell of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.8.0.** Version 0.8 takes documents from Contract Reminder and Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite), such as the insurance certificate a contract requires or a newcomer's work permit, with a link back, and tells those apps how the documents are doing; version 0.7 sends the renewal of an expiring document as a task to Business Checklists or Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the task's status on the document; version 0.6 sends the tracker's notifications to the bell of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -56,6 +56,8 @@ telemetry; email reminders use your own SMTP server.
   One recipient gets one digest email, even with many documents due. Failed emails are retried.
 - **Renewals**: record a renewal with suggested new dates; the old dates go to the document's history. In
   JSP-IT Business Suite, send the renewal as a task to a checklist or an onboarding and see its status.
+- **Documents from other suite apps**: in JSP-IT Business Suite, a contract or an onboarding adds the certificate,
+  licence or permit it needs, with a link back, and shows its expiry status.
 - **Calendar**: a month view of expiry dates (Monday first) and a list of the month's expiries.
 - **Search and filters** by text, category, responsible person, status and archived documents. Filters stay in the
   address, so a filtered list can be bookmarked.
@@ -100,7 +102,7 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.7.0`, or `0.7` for the latest 0.7 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.8.0`, or `0.8` for the latest 0.8 release).
 
 ### Demo data
 
@@ -334,6 +336,45 @@ renewal as a task* to editors and administrators who may change it:
   (`documentTasks`), and the import keeps them, rewriting the links with `urlRewrites`. The suite's example data has
   one renewal sent as a task to Business Checklists, without a link; its status is never asked.
 
+### Documents from other suite apps
+
+Other apps of the suite add the documents that expire to the tracker, so that their expiry dates are tracked and
+reminded like any other document: Contract Reminder the insurance certificate or licence that a contract requires,
+Employee Onboarding a newcomer's hygiene passport, occupational safety card, work permit or driving licence. The
+other app calls the tracker from its server with the person's own access token, so the tracker's own roles and
+rules apply, and later asks how the documents are doing to show it next to the contract or the onboarding. The
+endpoints need single sign-on (404 without it); the tracker needs no setting of its own for them.
+
+- **Where it can go.** `GET /api/suite/documents/targets` lists the categories by name (`category:<id>`, with the
+  category's description or its reminders as the detail) and last `none`, *No category*. Editors and administrators
+  get the list; a viewer, who may not add documents, gets an empty one.
+- **Adding.** `POST /api/suite/documents` (`application/json`) with `target` and `title` (required), `identifier`,
+  `owner`, `issuer` (at most 200 characters each), `issueDate` and `expiryDate` (`YYYY-MM-DD` or `null`),
+  `responsible` (an email address), `notes` (at most 4000 characters) and `source` (`app`, `title`, and an `http` or
+  `https` `url` back to the record). Editors and administrators may post (403 `forbidden` otherwise). The responsible
+  person is the active user with that email address, or else the caller; the answer tells who it is. The values are
+  checked as the document form checks them (400 `validation` with `issues`); an unknown category is 404
+  `not_found`. A document made this way is like any other: it is not confidential (an administrator or its
+  responsible editor can make it so), it gets the category's reminders, and its page shows "From Contract
+  Reminder: Office cleaning" with a link back. Answer 201 with the document.
+- **Idempotency.** With `Idempotency-Key` (`^[A-Za-z0-9_.:-]{1,80}$`) the same key from the same person gives the
+  document made earlier, as it is now, with 200 and `Idempotent-Replayed: true`; the same key with another body
+  gives 422 `idempotency_key_reused` and makes nothing. The key is kept with the document: once the document is
+  deleted, the key makes a new one.
+- **Status.** `GET /api/suite/documents?ids=12,13` (any role, 1 to 50 ids) answers the documents that still exist
+  and that the person may see, in the order of `ids`: a confidential document only to administrators and its
+  responsible person. Each has `id`, `title`, `category`, `identifier`, `owner`, `expiryDate`, `status`
+  (`valid`, `expiring` within its warning period, `expired`, `no_expiry` or `archived`), `renewedOn` (the date of
+  its latest renewal, or `null`), `responsible` (an email address or `null`) and `url`. A renewal shows as a later
+  `expiryDate`, a `valid` status and `renewedOn`.
+- **Errors** follow the JSP-IT interoperability standard: `{"error": "…", "message": "…"}`, the message in the
+  language of `Accept-Language`, with 401 `unauthorized` or `invalid_token`, 403 `forbidden`, 400 `invalid_json` or
+  `validation`, 404 `not_found`, 422 `idempotency_key_reused` and 503 `unavailable`.
+- **Export, import and example data.** The suite export keeps each document's `sourceApp`, `sourceTitle`,
+  `sourceUrl`, `suiteKey` and `suiteFingerprint`, so links and idempotency keys survive a move, and `urlRewrites`
+  move `sourceUrl`. The suite's example data has two documents from other apps (an insurance certificate from a
+  contract and a newcomer's occupational safety card from an onboarding), without links.
+
 ### Moving to another suite installation
 
 The suite moves an organization's data from one installation to another, for example from a hosted suite to its own
@@ -354,8 +395,8 @@ README](https://github.com/JSP-IT/jsp-business-suite#readme). For the tracker th
   `unsupported_format`). Example data is removed first. Records keep their IDs, so links to them keep working. Each
   person is the user with the same email address (case-insensitive), or a new user without a password and with the
   `viewer` role, who gets their role at their first single sign-on. The categories and the organization name are
-  replaced by the imported ones. `urlRewrites` change the start of document references that point to the old
-  suite's apps. The import sends no email, and the imported reminder log keeps reminders that were sent already
+  replaced by the imported ones. `urlRewrites` change the start of document references, links back to documents'
+  sources and links to sent tasks that point to the old suite's apps. The import sends no email, and the imported reminder log keeps reminders that were sent already
   from going out again. The body may be up to 64 MiB.
 - Both need the `admin` role.
 
@@ -370,7 +411,8 @@ The export's `data`, with dates as `YYYY-MM-DD` and times in UTC (RFC 3339); peo
     "responsible": "u2", "issuer": "Inspection company", "issueDate": "2026-01-15", "expiryDate": "2027-01-15",
     "reminderDays": null, "renewalMonths": null, "reference": "https://intranet.example.com/inspections/1904",
     "notes": "", "extraRecipients": "maintenance@example.com", "confidential": false, "archived": false,
-    "createdAt": "2026-01-16T08:00:00Z", "updatedAt": "2026-01-16T08:00:00Z", "createdBy": "u1", "updatedBy": "u1"}],
+    "createdAt": "2026-01-16T08:00:00Z", "updatedAt": "2026-01-16T08:00:00Z", "createdBy": "u1", "updatedBy": "u1",
+    "sourceApp": "", "sourceTitle": "", "sourceUrl": "", "suiteKey": null, "suiteFingerprint": ""}],
   "renewals": [{"id": 5, "documentId": 12, "renewedOn": "2026-01-15", "previousIssueDate": "2025-01-14",
     "previousExpiryDate": "2026-01-14", "newIssueDate": "2026-01-15", "newExpiryDate": "2027-01-15", "note": "",
     "renewedBy": "u2", "createdAt": "2026-01-16T08:00:00Z"}],

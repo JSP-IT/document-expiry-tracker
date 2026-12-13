@@ -151,6 +151,12 @@ func fillSuiteData(e *env) int64 {
 	must(e.st.SaveDocumentTask(ctx, sent, e.admin))
 	_, err = e.st.SetDocumentTaskStatus(ctx, sent, store.TaskDone, testNow.Add(-time.Hour))
 	must(err)
+
+	// A document that Contract Reminder made, with its link back and the idempotency key.
+	_, _, err = e.st.CreateSuiteDocument(ctx, store.DocumentInput{Title: "Liability insurance of the cleaner", ExpiryDate: testDay().AddDays(200),
+		ResponsibleID: e.editor}, store.DocumentSource{App: "contract-reminder", Title: "Office cleaning",
+		URL: "https://contracts.old.example/contracts/12"}, e.editor, "contract-reminder:contract:12:document:1", "f1")
+	must(err)
 	return former
 }
 
@@ -291,11 +297,25 @@ func TestSuiteExportRoundTrip(t *testing.T) {
 	if !slices.IsSortedFunc(first.Data.Documents, func(a, b store.SuiteDocument) int { return int(a.ID - b.ID) }) {
 		t.Error("documents are not sorted by id")
 	}
+	fromContract := 0
 	for _, d := range first.Data.Documents {
 		if d.Title == "Van inspection" && (d.ReminderDays == nil || len(d.ReminderDays) != 0 || d.RenewalMonths == nil || *d.RenewalMonths != 24 ||
 			d.Responsible == nil || *d.Responsible != former.Ref || !d.Confidential || d.CategoryID == nil) {
 			t.Errorf("own settings of a document: %+v", d)
 		}
+		if d.SourceApp != "" {
+			fromContract++
+			if d.SourceApp != "contract-reminder" || d.SourceTitle != "Office cleaning" || d.SourceURL != "https://contracts.old.example/contracts/12" ||
+				d.SuiteKey == nil || *d.SuiteKey != "contract-reminder:contract:12:document:1" || d.SuiteFingerprint != "f1" || d.CreatedBy == nil {
+				t.Errorf("document from another app: %+v", d)
+			}
+		} else if d.SuiteKey != nil || d.SourceURL != "" {
+			t.Errorf("own document with a source: %+v", d)
+		}
+	}
+	// The example data's documents from other apps stay out.
+	if fromContract != 1 {
+		t.Errorf("%d documents from other apps", fromContract)
 	}
 	again, _ := exportDocument(src, srcAdmin)
 	if canonicalExport(t, again) != canonicalExport(t, first) {
@@ -366,6 +386,16 @@ func TestSuiteExportRoundTrip(t *testing.T) {
 		expiry, _ := domain.ParseDate(d.ExpiryDate)
 		if _, claimed, err := dst.st.ClaimDelivery(ctx, d.DocumentID, expiry, d.Step, d.Recipient); err != nil || claimed {
 			t.Errorf("a sent reminder would be sent again: %v", err)
+		}
+	}
+	// The idempotency key of the document from another app still gives the same document after the import.
+	for _, d := range first.Data.Documents {
+		if d.SuiteKey == nil {
+			continue
+		}
+		got, replayed, err := dst.st.CreateSuiteDocument(ctx, store.DocumentInput{Title: "Again"}, store.DocumentSource{}, dst.editor, *d.SuiteKey, "f1")
+		if err != nil || !replayed || got != d.ID {
+			t.Errorf("idempotency key after the import: %d, %v, %v (want %d)", got, replayed, err, d.ID)
 		}
 	}
 	// A second import is refused.
@@ -470,7 +500,9 @@ func minimalExport() suiteExportDocument {
 				{ID: 70, Title: "Permit", CategoryID: ptr[int64](40), Responsible: ptr("u1"), ExpiryDate: ptr("2027-03-01"),
 					Reference: "https://checklists.old.example/checklists/7", CreatedAt: created, UpdatedAt: created, CreatedBy: ptr("u1")},
 				{ID: 71, Title: "Text reference", Reference: "See https://checklists.old.example/a", CreatedAt: created, UpdatedAt: created},
-				{ID: 72, Title: "Other link", Reference: "https://checklists.old.example/checklists/1", CreatedAt: created, UpdatedAt: created},
+				{ID: 72, Title: "Other link", Reference: "https://checklists.old.example/checklists/1", CreatedAt: created, UpdatedAt: created,
+					SourceApp: "contract-reminder", SourceTitle: "Cleaning", SourceURL: "https://checklists.old.example/contracts/3",
+					SuiteKey: ptr("contract-reminder:contract:3:document:1"), SuiteFingerprint: "abc", CreatedBy: ptr("u1")},
 			},
 			Renewals: []store.SuiteRenewal{{ID: 90, DocumentID: 70, RenewedOn: "2026-02-01", PreviousExpiryDate: ptr("2026-03-01"),
 				NewExpiryDate: "2027-03-01", RenewedBy: ptr("u2"), CreatedAt: created}},
@@ -516,8 +548,9 @@ func TestSuiteImportMatchesUsersAndRewritesURLs(t *testing.T) {
 	if d, _ := e.st.DocumentByID(ctx, 71, store.Viewer{Admin: true}); d.Reference != "See https://checklists.old.example/a" {
 		t.Errorf("plain text was rewritten: %q", d.Reference)
 	}
-	if d, _ := e.st.DocumentByID(ctx, 72, store.Viewer{Admin: true}); d.Reference != "https://checklists.new.example/checklists/1" {
-		t.Errorf("link not rewritten: %q", d.Reference)
+	if d, _ := e.st.DocumentByID(ctx, 72, store.Viewer{Admin: true}); d.Reference != "https://checklists.new.example/checklists/1" ||
+		d.Source != (store.DocumentSource{App: "contract-reminder", Title: "Cleaning", URL: "https://checklists.new.example/contracts/3"}) {
+		t.Errorf("links not rewritten: %q, %+v", d.Reference, d.Source)
 	}
 	renewals, _ := e.st.Renewals(ctx, 70)
 	if len(renewals) != 1 || renewals[0].ID != 90 || renewals[0].RenewedBy != "New Person" {
@@ -600,6 +633,12 @@ func TestSuiteImportRefusals(t *testing.T) {
 	add("bad reminder days", "invalid_document", func(d *suiteExportDocument) { d.Data.Categories[0].ReminderDays = []int{30, 30} })
 	add("bad status", "invalid_document", func(d *suiteExportDocument) { d.Data.ReminderDeliveries[0].Status = "lost" })
 	add("bad time", "invalid_document", func(d *suiteExportDocument) { d.Data.Renewals[0].CreatedAt = "yesterday" })
+	add("unsafe source link", "invalid_document", func(d *suiteExportDocument) { d.Data.Documents[2].SourceURL = "javascript:alert(1)" })
+	add("bad source app", "invalid_document", func(d *suiteExportDocument) { d.Data.Documents[2].SourceApp = "Contract Reminder" })
+	add("bad idempotency key", "invalid_document", func(d *suiteExportDocument) { d.Data.Documents[2].SuiteKey = ptr("a key") })
+	add("the same key twice", "invalid_document", func(d *suiteExportDocument) {
+		d.Data.Documents[0].SuiteKey = d.Data.Documents[2].SuiteKey
+	})
 	cases["wrong types"] = struct {
 		body  []byte
 		error string

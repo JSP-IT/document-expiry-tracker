@@ -22,6 +22,8 @@ type Document struct {
 	Owner           string // whom or what the document is for: a person, a machine, a site, the company
 	ResponsibleID   int64  // the user who takes care of the renewal and gets the reminders; 0: none
 	ResponsibleName string
+	// ResponsibleEmail is the responsible user's email address, or "".
+	ResponsibleEmail string
 	// ResponsibleActive tells whether the responsible user is active; reminders go only to active users.
 	ResponsibleActive bool
 	Issuer            string
@@ -39,8 +41,18 @@ type Document struct {
 	Confidential    bool
 	Archived        bool
 	Demo            bool // example data of JSP-IT Business Suite; never reminded by email
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// Source is the record in another suite app that the document was made from; empty for the tracker's own.
+	Source    DocumentSource
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// DocumentSource is the record in another JSP-IT Business Suite app that a document was made from, such as a
+// contract in Contract Reminder: the app's id, the record's title there and its address (http or https, or "").
+type DocumentSource struct {
+	App   string
+	Title string
+	URL   string
 }
 
 // Status returns the document's status on the given day.
@@ -71,7 +83,8 @@ func (v Viewer) clause() (string, []any) {
 const documentSelect = `SELECT d.id, d.title, COALESCE(d.category_id, 0), COALESCE(c.name, ''), d.identifier, d.owner,
 	COALESCE(d.responsible_user_id, 0), COALESCE(u.name, ''), COALESCE(u.active, 0), d.issuer, COALESCE(d.issue_date, ''), COALESCE(d.expiry_date, ''),
 	d.reminder_days, d.renewal_months, COALESCE(c.reminder_days, '30'), COALESCE(c.renewal_months, 0),
-	d.reference, d.notes, d.extra_recipients, d.confidential, d.archived, d.demo, d.created_at, d.updated_at
+	d.reference, d.notes, d.extra_recipients, d.confidential, d.archived, d.demo, d.created_at, d.updated_at,
+	d.source_app, d.source_title, d.source_url, COALESCE(u.email, '')
 	FROM documents d
 	LEFT JOIN categories c ON c.id = d.category_id
 	LEFT JOIN users u ON u.id = d.responsible_user_id`
@@ -85,7 +98,8 @@ func scanDocument(row interface{ Scan(...any) error }) (Document, error) {
 	var created, updated sql.NullString
 	err := row.Scan(&d.ID, &d.Title, &d.CategoryID, &d.CategoryName, &d.Identifier, &d.Owner, &d.ResponsibleID, &d.ResponsibleName,
 		&d.ResponsibleActive, &d.Issuer, &issue, &expiry, &ownDays, &ownMonths, &catDays, &catMonths,
-		&d.Reference, &d.Notes, &d.ExtraRecipients, &d.Confidential, &d.Archived, &d.Demo, &created, &updated)
+		&d.Reference, &d.Notes, &d.ExtraRecipients, &d.Confidential, &d.Archived, &d.Demo, &created, &updated,
+		&d.Source.App, &d.Source.Title, &d.Source.URL, &d.ResponsibleEmail)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound
 	}

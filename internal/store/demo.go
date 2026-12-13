@@ -36,6 +36,9 @@ type DemoDocument struct {
 	CreatedAt   time.Time
 	Renewals    []DemoRenewal // the earliest first
 	Task        *DemoTask     // the renewal of the current expiry date sent as a task, or nil
+	// Source is the record in another app that the document was made from, or nil. It has no link: the other app
+	// does not have the record.
+	Source *DocumentSource
 }
 
 // DemoTask is an example of a renewal sent as a task to another app. It has no link and its status is never asked
@@ -239,6 +242,12 @@ func (s *Store) ReplaceDemo(ctx context.Context, data DemoData, caller int64) (i
 				return err
 			}
 			n++
+			if src := d.Source; src != nil {
+				if _, err := tx.ExecContext(ctx, "UPDATE documents SET source_app = ?, source_title = ? WHERE id = ?",
+					src.App, src.Title, id); err != nil {
+					return err
+				}
+			}
 			issue, expiry := in.IssueDate, in.ExpiryDate
 			for _, r := range d.Renewals {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO renewals (document_id, renewed_on, previous_issue_date, previous_expiry_date,

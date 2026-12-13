@@ -198,7 +198,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.5.0...v0.5.1

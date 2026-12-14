@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- The suite's example data (`POST /api/suite/demo`) is now the same in English and Finnish, with the same number of
+  records. It used the tracker's default categories only when they were in the language of the example data, and
+  otherwise added six categories of its own in the other language (42 records instead of 36 on a Finnish tracker
+  with English example data). It now uses the default categories in either language as they are, and adds a
+  category only when neither name exists. Removing the example data still removes only what it added.
+
 ## [0.8.1] - 2026-12-13
 
 ### Changed

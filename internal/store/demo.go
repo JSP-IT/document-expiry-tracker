@@ -19,10 +19,18 @@ type DemoData struct {
 	// Users are made-up people. They are stored inactive, without a password and without a single sign-on
 	// subject, so they cannot sign in.
 	Users []User
-	// Categories are those the documents use. An existing category with the same name is used as it is;
-	// otherwise the category is created and marked.
-	Categories []Category
+	// Categories are those the documents use. An existing category with the same name, or with one of its other
+	// names, is used as it is; otherwise the category is created and marked.
+	Categories []DemoCategory
 	Documents  []DemoDocument
+}
+
+// DemoCategory is a category of the demo data. OtherNames are its names in the other languages: the default
+// categories are created on first start in the tracker's language, and the demo data in another language uses
+// them too, so that it is the same data, with the same number of records, in every language.
+type DemoCategory struct {
+	Category
+	OtherNames []string
 }
 
 // DemoDocument is an example document with its renewal history.
@@ -196,12 +204,13 @@ func (s *Store) ReplaceDemo(ctx context.Context, data DemoData, caller int64) (i
 		}
 		categories := make([]int64, len(data.Categories))
 		for i, c := range data.Categories {
-			err := tx.QueryRowContext(ctx, "SELECT id FROM categories WHERE name = ?", strings.TrimSpace(c.Name)).Scan(&categories[i])
-			if err == nil {
-				continue
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
+			found, err := existingCategory(ctx, tx, append([]string{c.Name}, c.OtherNames...))
+			if err != nil {
 				return err
+			}
+			if found != 0 {
+				categories[i] = found
+				continue
 			}
 			res, err := tx.ExecContext(ctx, "INSERT INTO categories (name, description, reminder_days, renewal_months, demo) VALUES (?, ?, ?, ?, 1)",
 				strings.TrimSpace(c.Name), strings.TrimSpace(c.Description), domain.FormatReminderDays(c.ReminderDays), c.RenewalMonths)
@@ -275,4 +284,19 @@ func (s *Store) ReplaceDemo(ctx context.Context, data DemoData, caller int64) (i
 		return 0, err
 	}
 	return n, nil
+}
+
+// existingCategory returns the ID of the first category that has one of names, or 0 if there is none.
+func existingCategory(ctx context.Context, tx *sql.Tx, names []string) (int64, error) {
+	for _, name := range names {
+		var id int64
+		err := tx.QueryRowContext(ctx, "SELECT id FROM categories WHERE name = ?", strings.TrimSpace(name)).Scan(&id)
+		if err == nil {
+			return id, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return 0, err
+		}
+	}
+	return 0, nil
 }

@@ -136,12 +136,16 @@ func Suite(lang string, now time.Time, loc *time.Location) store.DemoData {
 	for _, p := range suitePeople {
 		data.Users = append(data.Users, store.User{Email: p.email, Name: p.name, Role: p.role, Language: lang})
 	}
+	// The default categories may exist in the other language: the demo data uses them as they are.
 	for _, c := range categories {
-		name, desc := c.en, c.enDesc
+		name, desc, other := c.en, c.enDesc, c.fi
 		if lang == "fi" {
-			name, desc = c.fi, c.fiDesc
+			name, desc, other = c.fi, c.fiDesc, c.en
 		}
-		data.Categories = append(data.Categories, store.Category{Name: name, Description: desc, ReminderDays: c.days, RenewalMonths: c.months})
+		data.Categories = append(data.Categories, store.DemoCategory{
+			Category:   store.Category{Name: name, Description: desc, ReminderDays: c.days, RenewalMonths: c.months},
+			OtherNames: []string{other},
+		})
 	}
 	slot := 0
 	for i, d := range suiteDocs {

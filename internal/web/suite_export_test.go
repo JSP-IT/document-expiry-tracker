@@ -420,8 +420,11 @@ func TestSuiteExportLeavesOutDemoData(t *testing.T) {
 	ctx := context.Background()
 	e, p := newSSOEnv(t, true)
 	tok := adminToken(t, p)
+	// Without "Equipment inspections" the demo adds that category of its own.
+	if err := e.st.DeleteCategory(ctx, categoryID(e, "Equipment inspections")); err != nil {
+		t.Fatal(err)
+	}
 	cats, _ := e.st.Categories(ctx)
-	// In Finnish the demo adds its own categories.
 	if resp, _ := demoRequest(e, http.MethodPost, "", tok, "fi"); resp.StatusCode != http.StatusOK {
 		t.Fatalf("demo: status %d", resp.StatusCode)
 	}

@@ -259,13 +259,17 @@ func TestSuiteDemoRemovesOnlyDemoData(t *testing.T) {
 	e, p := newSSOEnv(t, true)
 	ctx := context.Background()
 	adminTok := p.Sign(t, ssotest.Person("sub-admin", "admin@example.com", clientID, "admin"))
+	// The tracker's categories are in English, and "Equipment inspections" was deleted: the Finnish demo uses
+	// the other categories as they are and brings that one, as "Laitteiden tarkastukset".
+	if err := e.st.DeleteCategory(ctx, categoryID(e, "Equipment inspections")); err != nil {
+		t.Fatal(err)
+	}
 	docsBefore := allDocuments(e)
 	usersBefore, _ := e.st.Users(ctx)
 	categoriesBefore, _ := e.st.Categories(ctx)
 
-	// In Finnish the demo brings its own categories, as the tracker's are in English.
 	resp, d := demoRequest(e, http.MethodPost, "", adminTok, "fi-FI,fi;q=0.9")
-	if resp.StatusCode != http.StatusOK || d.Demo.Items != demoItems("fi")+len(categoriesBefore) {
+	if resp.StatusCode != http.StatusOK || d.Demo.Items != demoItems("fi")+1 {
 		t.Fatalf("POST: status %d, %+v", resp.StatusCode, d)
 	}
 	docs := allDocuments(e)
@@ -341,6 +345,123 @@ func TestSuiteDemoRemovesOnlyDemoData(t *testing.T) {
 	for _, path := range []string{"/", "/documents", "/users", "/categories", fmt.Sprintf("/documents/%d", real)} {
 		if resp, _ := c.get(path); resp.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d", path, resp.StatusCode)
+		}
+	}
+}
+
+// categoryID returns the ID of the category with the name.
+func categoryID(e *env, name string) int64 {
+	e.t.Helper()
+	cats, err := e.st.Categories(context.Background())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for _, c := range cats {
+		if c.Name == name {
+			return c.ID
+		}
+	}
+	e.t.Fatalf("no category %q", name)
+	return 0
+}
+
+// sameCategories tells whether two lists of categories have the same categories with the same settings.
+func sameCategories(a, b []store.Category) bool {
+	return slices.EqualFunc(a, b, func(x, y store.Category) bool {
+		return x.ID == y.ID && x.Name == y.Name && x.Description == y.Description && slices.Equal(x.ReminderDays, y.ReminderDays) &&
+			x.RenewalMonths == y.RenewalMonths
+	})
+}
+
+// The demo data is the same in both languages, with the same number of records, whatever the language of the
+// tracker's own (default) categories; removing it leaves the tracker's categories and documents as they were.
+func TestSuiteDemoIsTheSameInEveryLanguage(t *testing.T) {
+	if demoItems("en") != demoItems("fi") {
+		t.Fatalf("%d records in English, %d in Finnish", demoItems("en"), demoItems("fi"))
+	}
+	for _, trackerLang := range []string{"en", "fi"} {
+		e, p := newSSOEnv(t, true)
+		ctx := context.Background()
+		if trackerLang == "fi" {
+			// A Finnish tracker: the default categories were created in Finnish on first start.
+			cats, _ := e.st.Categories(ctx)
+			for _, c := range cats {
+				if err := e.st.DeleteCategory(ctx, c.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := demo.SeedCategories(ctx, e.st, "fi"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		adminTok := p.Sign(t, ssotest.Person("sub-admin", "admin@example.com", clientID, "admin"))
+		categoriesBefore, _ := e.st.Categories(ctx)
+		docsBefore := allDocuments(e)
+		for _, lang := range []string{"en", "fi", "en"} {
+			resp, d := demoRequest(e, http.MethodPost, "", adminTok, lang)
+			if resp.StatusCode != http.StatusOK || d.Demo.Items != demoItems(lang) {
+				t.Errorf("%s tracker, %s demo: status %d, %+v, want %d items", trackerLang, lang, resp.StatusCode, d, demoItems(lang))
+			}
+			if cats, _ := e.st.Categories(ctx); !sameCategories(cats, categoriesBefore) {
+				t.Errorf("%s tracker, %s demo: categories %+v, before %+v", trackerLang, lang, cats, categoriesBefore)
+			}
+			resp, d = demoRequest(e, http.MethodDelete, "", adminTok, "")
+			if resp.StatusCode != http.StatusOK || d.Demo.Present || d.Demo.Items != 0 {
+				t.Errorf("%s tracker, %s demo, DELETE: status %d, %+v", trackerLang, lang, resp.StatusCode, d)
+			}
+			if cats, _ := e.st.Categories(ctx); !sameCategories(cats, categoriesBefore) {
+				t.Errorf("%s tracker, %s demo, after DELETE: categories %+v, before %+v", trackerLang, lang, cats, categoriesBefore)
+			}
+			if docs := allDocuments(e); len(docs) != len(docsBefore) {
+				t.Errorf("%s tracker, %s demo, after DELETE: %d documents, %d before", trackerLang, lang, len(docs), len(docsBefore))
+			}
+		}
+	}
+}
+
+// A category of the organisation's own with the name of a demo category is used as it is, and removing the
+// demo data keeps it, with its settings and its own documents.
+func TestSuiteDemoUsesTheOrganisationsCategory(t *testing.T) {
+	for _, lang := range []string{"en", "fi"} {
+		e, p := newSSOEnv(t, true)
+		ctx := context.Background()
+		adminTok := p.Sign(t, ssotest.Person("sub-admin", "admin@example.com", clientID, "admin"))
+		// The organisation's own "Työturvallisuus" next to the English default categories, with its own settings.
+		own, err := e.st.SaveCategory(ctx, store.Category{Name: "Työturvallisuus", Description: "Our own", ReminderDays: []int{45}, RenewalMonths: 24})
+		if err != nil {
+			t.Fatal(err)
+		}
+		real, err := e.st.CreateDocument(ctx, store.DocumentInput{Title: "Real safety card", CategoryID: own, ExpiryDate: testDay().AddDays(90)}, e.admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		categoriesBefore, _ := e.st.Categories(ctx)
+
+		resp, d := demoRequest(e, http.MethodPost, "", adminTok, lang)
+		if resp.StatusCode != http.StatusOK || d.Demo.Items != demoItems(lang) {
+			t.Fatalf("%s: status %d, %+v, want %d items", lang, resp.StatusCode, d, demoItems(lang))
+		}
+		want := own
+		title := "Tulityökortti"
+		if lang == "en" {
+			want, title = categoryID(e, "Workplace safety"), "Hot work card"
+		}
+		demoDocs := slices.DeleteFunc(allDocuments(e)[title], func(d store.Document) bool { return !d.Demo })
+		if len(demoDocs) != 1 || demoDocs[0].CategoryID != want {
+			t.Errorf("%s: %q is not in the existing category: %+v", lang, title, demoDocs)
+		}
+		if cats, _ := e.st.Categories(ctx); !sameCategories(cats, categoriesBefore) {
+			t.Errorf("%s: categories %+v, before %+v", lang, cats, categoriesBefore)
+		}
+
+		if resp, d := demoRequest(e, http.MethodDelete, "", adminTok, ""); resp.StatusCode != http.StatusOK || d.Demo.Present {
+			t.Fatalf("%s DELETE: status %d, %+v", lang, resp.StatusCode, d)
+		}
+		if cats, _ := e.st.Categories(ctx); !sameCategories(cats, categoriesBefore) {
+			t.Errorf("%s after DELETE: categories %+v, before %+v", lang, cats, categoriesBefore)
+		}
+		if kept, err := e.st.DocumentByID(ctx, real, store.Viewer{Admin: true}); err != nil || kept.CategoryID != own {
+			t.Errorf("%s: real document after DELETE: %+v, %v", lang, kept, err)
 		}
 	}
 }

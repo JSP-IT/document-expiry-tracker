@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-14
+
 ### Fixed
 
 - The suite's example data (`POST /api/suite/demo`) is now the same in English and Finnish, with the same number of
@@ -13,6 +15,10 @@ All notable changes to this project are documented in this file. The format is b
   otherwise added six categories of its own in the other language (42 records instead of 36 on a Finnish tracker
   with English example data). It now uses the default categories in either language as they are, and adds a
   category only when neither name exists. Removing the example data still removes only what it added.
+
+### Changed
+
+- The README screenshots now also come in Finnish (`docs/screenshots/fi/`), taken by the same script run.
 
 ## [0.8.1] - 2026-12-13
 
@@ -212,7 +218,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.6.0...v0.7.0

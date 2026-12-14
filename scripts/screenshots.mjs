@@ -7,6 +7,9 @@
 //     document-expiry-tracker:local
 //   npm install --no-save playwright-core
 //   node scripts/screenshots.mjs
+// The demo data is written in the instance's language; start both instances the same day and with the same time
+// zone (the README images use -e TZ=Europe/Helsinki) so that they show the same documents and dates. The Finnish instance also gives a Finnish version of every English screenshot, saved in
+// docs/screenshots/fi/ with the same file name (same views, sizes and themes).
 // Uses the locally installed Microsoft Edge (set BROWSER_CHANNEL=chrome for Google Chrome).
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
@@ -15,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const en = process.env.EN_URL ?? 'http://127.0.0.1:3301';
 const fi = process.env.FI_URL ?? 'http://127.0.0.1:3302';
 const out = fileURLToPath(new URL('../docs/screenshots/', import.meta.url));
-await mkdir(out, { recursive: true });
+await mkdir(`${out}fi/`, { recursive: true });
 
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge' });
 const problems = [];
@@ -45,25 +48,32 @@ async function firstDocument(s, query) {
   return s.page.locator('table.docs tbody a').first().getAttribute('href');
 }
 
-const e = await session(en, 'en');
-await shot(e, '/', 'dashboard.png', { fullPage: true });
-await shot(e, '/documents', 'documents.png', { fullPage: true });
-const forklift = await firstDocument(e, 'Forklift 2');
-await shot(e, forklift, 'document.png', { fullPage: true });
-await shot(e, forklift + '/edit', 'document-form.png', { fullPage: true });
-await shot(e, '/calendar', 'calendar.png', { fullPage: true });
-await shot(e, '/categories', 'categories.png');
-await shot(e, '/settings', 'settings.png');
+// The README screenshots of one instance: English in docs/screenshots/, Finnish in docs/screenshots/fi/.
+async function readmeShots(base, lang) {
+  const dir = lang === 'fi' ? 'fi/' : '';
+  const s = await session(base, lang);
+  await shot(s, '/', `${dir}dashboard.png`, { fullPage: true });
+  await shot(s, '/documents', `${dir}documents.png`, { fullPage: true });
+  const forklift = await firstDocument(s, lang === 'fi' ? 'Trukki 2' : 'Forklift 2');
+  await shot(s, forklift, `${dir}document.png`, { fullPage: true });
+  await shot(s, forklift + '/edit', `${dir}document-form.png`, { fullPage: true });
+  await shot(s, '/calendar', `${dir}calendar.png`, { fullPage: true });
+  await shot(s, '/categories', `${dir}categories.png`);
+  await shot(s, '/settings', `${dir}settings.png`);
+  if (lang === 'fi') {
+    await shot(s, '/', 'dashboard-fi.png', { fullPage: true });
+    await shot(s, '/documents?status=expiring', 'documents-fi.png');
+  }
 
-const f = await session(fi, 'fi');
-await shot(f, '/', 'dashboard-fi.png', { fullPage: true });
-await shot(f, '/documents?status=expiring', 'documents-fi.png');
+  const dark = await session(base, `${lang}-dark`, { width: 1280, height: 860 }, 'dark');
+  await shot(dark, '/', `${dir}dashboard-dark.png`);
 
-const dark = await session(en, 'en-dark', { width: 1280, height: 860 }, 'dark');
-await shot(dark, '/', 'dashboard-dark.png');
+  const phone = await session(base, `${lang}-phone`, { width: 390, height: 844 });
+  await shot(phone, '/documents?status=expiring', `${dir}mobile.png`);
+}
 
-const phone = await session(en, 'phone', { width: 390, height: 844 });
-await shot(phone, '/documents?status=expiring', 'mobile.png');
+await readmeShots(en, 'en');
+await readmeShots(fi, 'fi');
 
 await browser.close();
 if (problems.length) {

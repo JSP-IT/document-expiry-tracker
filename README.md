@@ -543,7 +543,9 @@ go run ./scripts/checklicenses       # dependency licences and THIRD_PARTY_LICEN
 docker build -t document-expiry-tracker:local .
 ```
 
-`scripts/screenshots.mjs` takes the screenshots from two demo containers. See [CONTRIBUTING.md](CONTRIBUTING.md).
+`scripts/screenshots.mjs` takes the screenshots from two demo containers, English and Finnish, and saves a Finnish
+version of every English screenshot in `docs/screenshots/fi/` with the same file name. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

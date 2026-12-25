@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The new apps of JSP-IT Business Suite are shown by their names, JSP-StaffManager and JSP-Timesheet, and not by their
+  ids. Cashflow Planner was missing
+  from the same list and is now there too.
+
 ## [0.8.2] - 2026-12-14
 
 ### Fixed

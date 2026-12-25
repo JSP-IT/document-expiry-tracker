@@ -44,6 +44,7 @@ const (
 var suiteAppNames = map[string]string{
 	"business-calendar":    "Business Calendar",
 	"business-checklists":  "Business Checklists",
+	"cashflow-planner":     "Cashflow Planner",
 	"contract-reminder":    "Contract Reminder",
 	"employee-onboarding":  "Employee Onboarding",
 	"equipment-checkout":   "Equipment Checkout",
@@ -52,6 +53,8 @@ var suiteAppNames = map[string]string{
 	"office-booking":       "Office Booking",
 	"price-list-builder":   "Price List Builder",
 	"quotation-calculator": "Quotation Calculator",
+	"staff-manager":        "JSP-StaffManager",
+	"timesheet":            "JSP-Timesheet",
 }
 
 // suiteAppName names an app by its id, or gives the id for an app that is not in the list.

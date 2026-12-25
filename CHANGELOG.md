@@ -6,11 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-25
+
 ### Changed
 
 - The new apps of JSP-IT Business Suite are shown by their names, JSP-StaffManager and JSP-Timesheet, and not by their
-  ids. Cashflow Planner was missing
-  from the same list and is now there too.
+  ids. Cashflow Planner was missing from the same list and is now there too.
+- Updated golang.org/x/crypto to 0.62.0.
 
 ## [0.8.2] - 2026-12-14
 
@@ -224,7 +226,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.7.0...v0.8.0

@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-25
+
 ### Security
 
 - A sign-in link whose return address had a tab after the first slash could send the person to another site after signing in, because browsers leave the tab out. Return addresses with control characters now lead to the start page.
@@ -230,7 +232,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.0...v0.8.1

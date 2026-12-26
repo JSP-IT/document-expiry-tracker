@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- The renewal of a new document could be linked to the old, perhaps already completed task of a deleted document with
+  the same expiry date, because the database gives a deleted number again. What is sent now also tells the documents
+  apart by when they were added. Renewals sent earlier keep their identifier, so sending them again still gives the
+  same task.
+
 ## [0.8.4] - 2026-12-25
 
 ### Security

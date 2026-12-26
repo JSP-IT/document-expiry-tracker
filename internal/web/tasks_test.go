@@ -159,7 +159,8 @@ func TestSendAsTask(t *testing.T) {
 		t.Fatalf("send: status %d, location %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	posts := checklists.log(http.MethodPost, "/api/suite/tasks")
-	wantKey := fmt.Sprintf("document-expiry-tracker:renewal:%d-%s:business-checklists", doc.ID, strings.ReplaceAll(doc.ExpiryDate.String(), "-", ""))
+	wantKey := fmt.Sprintf("document-expiry-tracker:renewal:%d-%s-%s:business-checklists", doc.ID,
+		strings.ReplaceAll(doc.ExpiryDate.String(), "-", ""), strconv.FormatInt(doc.CreatedAt.Unix(), 36))
 	if len(posts) != 1 || posts[0].key != wantKey || posts[0].auth != "Bearer "+p.LastAccessToken() {
 		t.Fatalf("task posts: %+v (want key %s)", posts, wantKey)
 	}
@@ -198,6 +199,18 @@ func TestSendAsTask(t *testing.T) {
 	}
 	if _, body := c.get(page + "/task"); !strings.Contains(body, "Already sent here") {
 		t.Error("the page does not tell that the renewal was sent already")
+	}
+
+	// A renewal sent by an earlier version, whose key had no time, keeps that key.
+	sent := tasks[0]
+	sent.SendKey = ""
+	if err := e.st.SaveDocumentTask(ctx, sent, doc.ResponsibleID); err != nil {
+		t.Fatal(err)
+	}
+	c.post(page+"/task", url.Values{"target": {"business-checklists/new"}, "due": {""}})
+	posts = checklists.log(http.MethodPost, "/api/suite/tasks")
+	if want := taskKey(doc.ID, doc.ExpiryDate, time.Time{}, "business-checklists"); len(posts) != 3 || posts[2].key != want {
+		t.Errorf("earlier key: posts %+v, want %s", posts, want)
 	}
 
 	// The status is asked when the page asks for it, at most once a minute per task.
@@ -480,11 +493,20 @@ func TestSendAsTaskDemoData(t *testing.T) {
 
 func TestTaskKeyAndRewrites(t *testing.T) {
 	expiry := domain.MustDate("2027-01-15")
-	if k := taskKey(12, expiry, "business-checklists"); k != "document-expiry-tracker:renewal:12-20270115:business-checklists" {
+	added := time.Date(2026, 12, 26, 8, 0, 0, 0, time.UTC)
+	if k := taskKey(12, expiry, added, "business-checklists"); k != "document-expiry-tracker:renewal:12-20270115-"+strconv.FormatInt(added.Unix(), 36)+":business-checklists" {
 		t.Errorf("key %q", k)
 	}
-	long := taskKey(1234567, expiry, strings.Repeat("a", 40))
-	if len(long) != 80 || !strings.HasPrefix(long, "document-expiry-tracker:renewal:") || long != taskKey(1234567, expiry, strings.Repeat("a", 40)) {
+	// A later document with the number of a deleted one has a key of its own.
+	if taskKey(12, expiry, added, "business-checklists") == taskKey(12, expiry, added.Add(time.Minute), "business-checklists") {
+		t.Error("two documents with the same number have the same key")
+	}
+	// The earlier form, for renewals sent with it.
+	if k := taskKey(12, expiry, time.Time{}, "business-checklists"); k != "document-expiry-tracker:renewal:12-20270115:business-checklists" {
+		t.Errorf("earlier key %q", k)
+	}
+	long := taskKey(1234567, expiry, added, strings.Repeat("a", 40))
+	if len(long) != 80 || !strings.HasPrefix(long, "document-expiry-tracker:renewal:") || long != taskKey(1234567, expiry, added, strings.Repeat("a", 40)) {
 		t.Errorf("long key %q", long)
 	}
 	data := store.SuiteData{DocumentTasks: []store.SuiteDocumentTask{{TaskURL: "https://checklists.old.example/checklists/981"}, {TaskURL: ""}}}

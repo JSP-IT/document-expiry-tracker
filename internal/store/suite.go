@@ -55,6 +55,7 @@ type SuiteDocumentTask struct {
 	SentBy     *string `json:"sentBy"` // user ref
 	Status     string  `json:"status"` // "", "open", "done" or "cancelled"
 	DoneAt     *string `json:"doneAt"`
+	SendKey    string  `json:"sendKey"` // the idempotency key it was sent with, or "" for the earlier form
 }
 
 // SuiteSettings are the organization's shared settings.
@@ -261,13 +262,13 @@ func (s *Store) SuiteExport(ctx context.Context) ([]SuiteUser, SuiteData, error)
 		return nil, SuiteData{}, err
 	}
 
-	if err := scanAll(ctx, tx, `SELECT document_id, expiry_date, app, app_name, task_id, task_url, title, sent_at, sent_by, status, done_at
+	if err := scanAll(ctx, tx, `SELECT document_id, expiry_date, app, app_name, task_id, task_url, title, sent_at, sent_by, status, done_at, send_key
 		FROM document_tasks ORDER BY document_id, expiry_date, app`, func(rows *sql.Rows) error {
 		var t SuiteDocumentTask
 		var by sql.NullInt64
 		var done sql.NullString
 		if err := rows.Scan(&t.DocumentID, &t.ExpiryDate, &t.App, &t.AppName, &t.TaskID, &t.TaskURL, &t.Title, &t.SentAt, &by,
-			&t.Status, &done); err != nil {
+			&t.Status, &done, &t.SendKey); err != nil {
 			return err
 		}
 		t.SentBy, t.DoneAt = userRef(by), nullText(done)
@@ -475,9 +476,9 @@ func (s *Store) SuiteImport(ctx context.Context, users []SuiteUser, data SuiteDa
 				done = utcText(*t.DoneAt)
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO document_tasks (document_id, expiry_date, app, app_name, task_id, task_url,
-				title, sent_at, sent_by, status, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				title, sent_at, sent_by, status, done_at, send_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				t.DocumentID, t.ExpiryDate, t.App, t.AppName, t.TaskID, t.TaskURL, t.Title, utcText(t.SentAt), ref(t.SentBy),
-				t.Status, done); err != nil {
+				t.Status, done, t.SendKey); err != nil {
 				return err
 			}
 		}

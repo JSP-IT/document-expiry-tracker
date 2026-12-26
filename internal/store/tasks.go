@@ -30,6 +30,7 @@ type DocumentTask struct {
 	DoneAt     time.Time // zero unless done (and told when)
 	CheckedAt  time.Time // when the status was last asked; zero: never
 	Demo       bool      // example data: never asked about
+	SendKey    string    // the idempotency key it was sent with; "": the earlier form, without the time the document was added
 }
 
 // Final tells whether the task's status no longer changes.
@@ -38,7 +39,7 @@ func (t DocumentTask) Final() bool { return t.Status == TaskDone || t.Status == 
 // DocumentTasks returns the tasks sent of a document's renewals: the latest expiry date first, then by app name.
 func (s *Store) DocumentTasks(ctx context.Context, docID int64) ([]DocumentTask, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT t.document_id, t.expiry_date, t.app, t.app_name, t.task_id, t.task_url, t.title,
-		t.sent_at, COALESCE(u.name, ''), t.status, t.done_at, t.status_checked_at, t.demo
+		t.sent_at, COALESCE(u.name, ''), t.status, t.done_at, t.status_checked_at, t.demo, t.send_key
 		FROM document_tasks t LEFT JOIN users u ON u.id = t.sent_by
 		WHERE t.document_id = ? ORDER BY t.expiry_date DESC, t.app_name, t.app`, docID)
 	if err != nil {
@@ -51,7 +52,7 @@ func (s *Store) DocumentTasks(ctx context.Context, docID int64) ([]DocumentTask,
 		var expiry string
 		var sent, done, checked sql.NullString
 		if err := rows.Scan(&t.DocumentID, &expiry, &t.App, &t.AppName, &t.TaskID, &t.TaskURL, &t.Title, &sent, &t.SentBy,
-			&t.Status, &done, &checked, &t.Demo); err != nil {
+			&t.Status, &done, &checked, &t.Demo, &t.SendKey); err != nil {
 			return nil, err
 		}
 		t.ExpiryDate, _ = domain.ParseDate(expiry)
@@ -75,9 +76,9 @@ func (s *Store) SaveDocumentTask(ctx context.Context, t DocumentTask, by int64) 
 	}
 	// In an upsert, the columns name the row as it was; excluded.* the new values.
 	_, err = s.db.ExecContext(ctx, `INSERT INTO document_tasks (document_id, expiry_date, app, app_name, task_id, task_url, title,
-		sent_at, sent_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		sent_at, sent_by, send_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (document_id, expiry_date, app) DO UPDATE SET app_name = excluded.app_name, task_id = excluded.task_id,
-			task_url = excluded.task_url,
+			task_url = excluded.task_url, send_key = excluded.send_key,
 			title = CASE WHEN task_id = excluded.task_id THEN title ELSE excluded.title END,
 			sent_at = CASE WHEN task_id = excluded.task_id THEN sent_at ELSE excluded.sent_at END,
 			sent_by = CASE WHEN task_id = excluded.task_id THEN sent_by ELSE excluded.sent_by END,
@@ -85,7 +86,7 @@ func (s *Store) SaveDocumentTask(ctx context.Context, t DocumentTask, by int64) 
 			done_at = CASE WHEN task_id = excluded.task_id THEN done_at ELSE NULL END,
 			status_checked_at = CASE WHEN task_id = excluded.task_id THEN status_checked_at ELSE NULL END,
 			demo = CASE WHEN task_id = excluded.task_id THEN demo ELSE 0 END`,
-		t.DocumentID, t.ExpiryDate.String(), t.App, t.AppName, t.TaskID, t.TaskURL, t.Title, s.nowText(), nullID(by))
+		t.DocumentID, t.ExpiryDate.String(), t.App, t.AppName, t.TaskID, t.TaskURL, t.Title, s.nowText(), nullID(by), t.SendKey)
 	return err
 }
 

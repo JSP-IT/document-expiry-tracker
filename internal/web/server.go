@@ -173,6 +173,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /language", s.setLanguage)
 	mux.HandleFunc("GET /auth/oidc/login", s.ssoLogin)
 	mux.HandleFunc("GET /auth/oidc/callback", s.ssoCallback)
+	mux.HandleFunc("POST /auth/oidc/backchannel-logout", s.backchannelLogout)
 	mux.HandleFunc("GET /api/suite/summary", s.suiteSummary)
 	mux.HandleFunc("GET /api/suite/feed", s.suiteFeed)
 	mux.HandleFunc("GET /api/suite/agenda", s.suiteAgenda)
@@ -293,11 +294,12 @@ func sessionOf(r *http.Request) (store.Session, bool) {
 
 // checkCSRF rejects state-changing requests without the session's CSRF token (form field or htmx header) or
 // from another origin. The suite's demo data, import and document endpoints are left alone: they accept only a
-// bearer token, never the session cookie, so another site cannot make a browser use them with the person's rights.
+// bearer token, never the session cookie, so another site cannot make a browser use them with the person's rights. The
+// provider's sign-out is authorized by its signed token.
 func (s *Server) checkCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == "/api/suite/demo" || r.URL.Path == "/api/suite/demo/links" ||
-			r.URL.Path == "/api/suite/import" || r.URL.Path == "/api/suite/documents" {
+			r.URL.Path == "/api/suite/import" || r.URL.Path == "/api/suite/documents" || r.URL.Path == "/auth/oidc/backchannel-logout" {
 			next.ServeHTTP(w, r)
 			return
 		}

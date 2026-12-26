@@ -361,6 +361,8 @@ expiries, reminders and renewals, and the suite's calendars show the expiries an
 Register the tracker at the provider as a confidential client with:
 
 - redirect URI `BASE_URL/auth/oidc/callback`, post-logout redirect URI `BASE_URL/`;
+- back-channel logout URL `BASE_URL/auth/oidc/backchannel-logout` (or the same path at an address that the provider's
+  server reaches), with the session's `sid` in the logout token;
 - PKCE (`S256`) and the scopes `openid profile email`;
 - the person's roles for the client in the claim `resource_access.<client id>.roles` (Keycloak's client roles):
   `viewer`, `editor` or `admin`. With several roles the most privileged one counts.
@@ -377,7 +379,11 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (s
   with the `admin` role administers the tracker. The sign-in page then goes straight to the provider, so a person
   who is already signed in there gets in without a click. It stays, with the sign-in button, when it has a message
   to show, such as a sign-in error or the notice after signing out.
-- **Signing out** also ends the session at the provider.
+- **Signing out** also ends the session at the provider. When a person signs out somewhere else, such as on the suite's
+  dashboard, or an administrator ends their session at the provider, the provider tells the tracker, and the sessions here
+  that came from the same sign-in end at once (OpenID Connect Back-Channel Logout). An open page then leads to the sign-in
+  at the next click. Another browser of the person and password sign-ins are not touched. If the provider cannot reach the
+  tracker, the session lasts until it expires.
 - **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the numbers of expired documents,
   documents expiring soon, documents that need the person's attention and all documents, counted with the
   person's own permissions. It accepts only the provider's access tokens whose audience includes the tracker's

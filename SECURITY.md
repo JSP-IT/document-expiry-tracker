@@ -55,9 +55,12 @@ information disclosure in error messages or logs, and denial of service through 
   (`Secure` and `__Host-` prefixed when `COOKIE_SECURE=true`), ended after `SESSION_IDLE_HOURS` without activity and
   after `SESSION_MAX_DAYS` in any case. Changing a password, an administrator setting a new one or deactivating a
   user ends the user's other sessions.
+  A single sign-on session also ends when the provider sends a signed logout token for it
+  (`POST /auth/oidc/backchannel-logout`).
 - **CSRF:** every state-changing request needs the session's CSRF token (form field or `X-CSRF-Token` header for
   htmx), and requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` are refused. The suite's demo data,
-  import and document endpoints are the exception: they accept only a bearer token, never the session cookie.
+  import and document endpoints are the exception: they accept only a bearer token, never the session cookie. So is
+  the provider's sign-out, which needs a logout token that the provider has signed.
 - **Authorization:** checked on the server for every action. Confidential documents are filtered in the database
   queries for everyone except administrators and the responsible person, and they answer "not found" to others.
   Reminder emails name them only as "a confidential document".

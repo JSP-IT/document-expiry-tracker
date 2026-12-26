@@ -25,7 +25,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- On narrow screens the menu opens from a **Menu** button, and the page no longer scrolls sideways. The link back to
+- On narrow screens the menu opens from a **Menu** button, and no page scrolls sideways. The link back to
   JSP-IT Business Suite is always first in the header, on a phone as *← Suite*.
 
 ### Fixed

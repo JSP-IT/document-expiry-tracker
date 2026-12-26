@@ -19,7 +19,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.8.4** (security fix). Version 0.8 takes documents from Contract Reminder and Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite), such as the insurance certificate a contract requires or a newcomer's work permit, with a link back, and tells those apps how the documents are doing; version 0.7 sends the renewal of an expiring document as a task to Business Checklists or Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the task's status on the document; version 0.6 sends the tracker's notifications to the bell of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.8.5** (fixes a mix-up between sent tasks). Version 0.8 takes documents from Contract Reminder and Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite), such as the insurance certificate a contract requires or a newcomer's work permit, with a link back, and tells those apps how the documents are doing; version 0.7 sends the renewal of an expiring document as a task to Business Checklists or Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the task's status on the document; version 0.6 sends the tracker's notifications to the bell of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -102,7 +102,7 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.8.4`, or `0.8` for the latest 0.8 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.8.5`, or `0.8` for the latest 0.8 release).
 
 ### Demo data
 

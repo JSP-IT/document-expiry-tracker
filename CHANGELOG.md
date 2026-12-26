@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-26
+
 ### Changed
 
 - The example data that JSP-IT Business Suite adds is now that of the example company the suite's apps share: its
@@ -245,7 +247,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.4...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.5...HEAD
+[0.8.5]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.1...v0.8.2

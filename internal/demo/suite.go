@@ -19,7 +19,7 @@ var suitePeople = []struct {
 	{"Maija Virtanen", "maija.virtanen@demo.invalid", store.RoleEditor},
 	{"Juha Nieminen", "juha.nieminen@demo.invalid", store.RoleEditor},
 	{"Timo Korhonen", "timo.korhonen@demo.invalid", store.RoleEditor},
-	{"Liisa Mäkinen", "liisa.makinen@demo.invalid", store.RoleViewer},
+	{"Laura Hämäläinen", "laura.hamalainen@demo.invalid", store.RoleViewer},
 }
 
 // Indexes in suitePeople, and the special people of the store.
@@ -27,7 +27,7 @@ const (
 	maija  = 0
 	juha   = 1
 	timo   = 2
-	liisa  = 3
+	laura  = 3
 	caller = store.DemoCaller // the administrator who adds the demo data
 	nobody = store.DemoNobody
 )
@@ -64,23 +64,25 @@ var suiteDocs = []suiteDoc{
 		sentAsTask: true},
 	{en: "Liability insurance certificate", fi: "Vastuuvakuutustodistus", category: 4, identifier: "POL-772001",
 		ownerEN: "Example Ltd", ownerFI: "Esimerkki Oy", responsible: caller, issuer: "Insurance company", expiresIn: 14, renewals: 1,
-		sourceApp: "contract-reminder", sourceEN: "Property maintenance contract, Koivurinne", sourceFI: "Kiinteistöhuoltosopimus, Koivurinne"},
+		sourceApp: "contract-reminder", sourceEN: "Club room renovation", sourceFI: "Kerhohuoneen remontti"},
 	{en: "Emergency plan review", fi: "Pelastussuunnitelman tarkistus", category: 1,
 		ownerEN: "Main office", ownerFI: "Pääkonttori", responsible: caller, expiresIn: 30},
 	{en: "Fire alarm system inspection", fi: "Paloilmoitinjärjestelmän määräaikaistarkastus", category: 2, identifier: "PIL-5521",
 		ownerEN: "Main office", ownerFI: "Pääkonttori", responsible: caller, issuer: "Inspection company", expiresIn: 37},
 	{en: "Quality management certificate (ISO 9001)", fi: "Laatujärjestelmäsertifikaatti (ISO 9001)", category: 5, identifier: "QMS-10442",
 		ownerEN: "Example Ltd", ownerFI: "Esimerkki Oy", responsible: caller, issuer: "Certification body", expiresIn: 150, renewals: 1},
-	{en: "Security clearance", fi: "Turvallisuusselvitys", category: 0, ownerEN: "Anna Lindqvist", ownerFI: "Anna Lindqvist",
+	{en: "Security clearance", fi: "Turvallisuusselvitys", category: 0, ownerEN: "Timo Korhonen", ownerFI: "Timo Korhonen",
 		responsible: caller, issuer: "Authority", expiresIn: 300, confidential: true},
 	{en: "Vehicle fleet insurance certificate", fi: "Ajoneuvovakuutustodistus", category: 4, identifier: "POL-881945",
 		ownerEN: "Vans 1–3", ownerFI: "Pakettiautot 1–3", responsible: caller, issuer: "Insurance company", expiresIn: 369, renewals: 1,
 		renewedToday: true, todayBy: caller},
-	{en: "Hot work card", fi: "Tulityökortti", category: 1, identifier: "TT-48213", ownerEN: "Anna Lindqvist", ownerFI: "Anna Lindqvist",
+	{en: "Hot work card", fi: "Tulityökortti", category: 1, identifier: "TT-48213", ownerEN: "Oskari Heikkinen", ownerFI: "Oskari Heikkinen",
 		responsible: maija, issuer: "Training provider", expiresIn: -12, renewals: 1},
-	{en: "Occupational safety card", fi: "Työturvallisuuskortti", category: 1, identifier: "TTK-90122", ownerEN: "Mikko Rantanen",
-		ownerFI: "Mikko Rantanen", responsible: maija, issuer: "Training provider", expiresIn: 21,
-		sourceApp: "employee-onboarding", sourceEN: "Onboarding: Mikko Rantanen", sourceFI: "Perehdytys: Mikko Rantanen"},
+	{en: "Working at height card", fi: "Korkealla työskentelyn kortti", category: 1, identifier: "KT-90122", ownerEN: "Mikko Rantanen",
+		ownerFI: "Mikko Rantanen", responsible: maija, issuer: "Training provider", expiresIn: 21},
+	{en: "Occupational safety card", fi: "Työturvallisuuskortti", category: 1, identifier: "TTK-93410", ownerEN: "Antti Laine",
+		ownerFI: "Antti Laine", responsible: juha, issuer: "Training provider", expiresIn: 1766,
+		sourceApp: "employee-onboarding", sourceEN: "Onboarding: Antti Laine", sourceFI: "Perehdytys: Antti Laine"},
 	{en: "First aid card", fi: "Ensiapukortti", category: 0, identifier: "EA-55710", ownerEN: "Sanna Koivisto", ownerFI: "Sanna Koivisto",
 		responsible: maija, issuer: "First aid trainer", expiresIn: 75, renewals: 1},
 	{en: "Fire extinguishers annual service", fi: "Käsisammuttimien vuosihuolto", category: 2, ownerEN: "Main office",
@@ -96,15 +98,15 @@ var suiteDocs = []suiteDoc{
 	{en: "Forklift 1 periodic inspection", fi: "Trukki 1, määräaikaistarkastus", category: 2, identifier: "INSP-1904",
 		ownerEN: "Forklift 1 (sold)", ownerFI: "Trukki 1 (myyty)", responsible: juha, issuer: "Inspection company", expiresIn: -200,
 		archived: true},
-	{en: "Scaffolding inspection", fi: "Telineiden käyttöönottotarkastus", category: 2, ownerEN: "Site Kivikatu 5",
-		ownerFI: "Työmaa Kivikatu 5", responsible: timo, issuer: "Inspection company", expiresIn: -1},
+	{en: "Scaffolding inspection", fi: "Telineiden käyttöönottotarkastus", category: 2, ownerEN: "Site Koivurinteentie 4",
+		ownerFI: "Työmaa Koivurinteentie 4", responsible: timo, issuer: "Inspection company", expiresIn: -1},
 	{en: "Road safety card", fi: "Tieturvakortti", category: 1, identifier: "TTV-11873", ownerEN: "Jari Salonen", ownerFI: "Jari Salonen",
 		responsible: timo, issuer: "Training provider", expiresIn: 2},
 	{en: "Electrical safety qualification", fi: "Sähkötyöturvallisuuskortti", category: 0, identifier: "ST-33018",
 		ownerEN: "Mikko Rantanen", ownerFI: "Mikko Rantanen", responsible: timo, issuer: "Training provider", expiresIn: 1093,
 		renewals: 1, renewedToday: true, todayBy: timo},
 	{en: "Workers' compensation insurance certificate", fi: "Työtapaturmavakuutustodistus", category: 4, identifier: "POL-660312",
-		ownerEN: "Example Ltd", ownerFI: "Esimerkki Oy", responsible: liisa, issuer: "Insurance company", expiresIn: 3},
+		ownerEN: "Example Ltd", ownerFI: "Esimerkki Oy", responsible: laura, issuer: "Insurance company", expiresIn: 3},
 	{en: "Food premises registration", fi: "Elintarvikehuoneiston rekisteröinti", category: 3, identifier: "REG-2019-044",
 		ownerEN: "Café", ownerFI: "Kahvila", responsible: nobody, issuer: "Municipal authority", noExpiry: true},
 }

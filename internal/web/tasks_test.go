@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
+	"github.com/JSP-IT/document-expiry-tracker/internal/outbound"
 	"github.com/JSP-IT/document-expiry-tracker/internal/sso"
 	"github.com/JSP-IT/document-expiry-tracker/internal/sso/ssotest"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
@@ -100,7 +101,7 @@ func newTaskEnv(t *testing.T) (*env, *ssotest.Provider, *fakeTaskApp, *fakeTaskA
 	e := newEnvWith(t, func(c *Config) {
 		c.BaseURL = "http://documents.example.test"
 		c.SSO = sso.New(sso.Config{Issuer: p.URL, ClientID: clientID, ClientSecret: "secret",
-			RedirectURL: c.BaseURL + "/auth/oidc/callback"}, nil)
+			RedirectURL: c.BaseURL + "/auth/oidc/callback"}, outbound.New(false))
 		c.SuiteTaskURLs = []string{checklists.URL + "/", onboarding.URL}
 	})
 	return e, p, checklists, onboarding

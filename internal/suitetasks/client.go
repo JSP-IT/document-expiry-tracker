@@ -20,6 +20,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/JSP-IT/document-expiry-tracker/internal/outbound"
 )
 
 // State tells how another app answered: OK; SignIn when the person must sign in again (no token, a refused
@@ -109,7 +111,7 @@ type SourceLink struct {
 // Client calls the apps at URLs (their internal base addresses, without a trailing slash).
 type Client struct {
 	URLs    []string
-	HTTP    *http.Client
+	Out     outbound.Gate // every call goes through it
 	Timeout time.Duration // per call; 5 seconds when zero
 
 	mu      sync.Mutex
@@ -118,11 +120,8 @@ type Client struct {
 }
 
 func (c *Client) client() *http.Client {
-	if c.HTTP != nil {
-		return c.HTTP
-	}
 	// Redirects are not followed: the token goes only to the configured addresses.
-	return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return c.Out.Direct()
 }
 
 func (c *Client) timeout() time.Duration {

@@ -158,6 +158,18 @@ button.danger.outline {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+/* A wide table scrolls in its own box. The box also holds the table's visually hidden texts, which would otherwise
+   stay outside the box and widen the page. */
+.overflow-auto {
+  position: relative;
+}
+/* A fieldset is by default at least as wide as its longest text. */
+fieldset {
+  min-width: 0;
+}
+nav[aria-label="breadcrumb"] ul {
+  flex-wrap: wrap;
+}
 
 .badge,
 .tag {
@@ -173,6 +185,10 @@ button.danger.outline {
   background: var(--det-none-bg);
   color: var(--det-none);
   font-weight: 500;
+}
+/* The badge of isolated mode is a link: it keeps the tag's colour, for the contrast. */
+header.site a.tag {
+  color: var(--det-none);
 }
 .status-expired {
   --det-fg: var(--det-expired);
@@ -226,6 +242,7 @@ button.danger.outline {
 }
 .stat-label {
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 .all-clear {
   padding: 1rem;
@@ -251,6 +268,11 @@ button.danger.outline {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+}
+.check input {
+  flex-shrink: 0;
+}
+.filters .check {
   white-space: nowrap;
 }
 .list-meta {
@@ -350,6 +372,7 @@ article.narrow {
 
 .cal-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   margin-bottom: 1rem;
@@ -426,20 +449,29 @@ table.cal td.today .cal-day {
 }
 
 @media (max-width: 900px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .filters {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .filters .check {
+    white-space: normal;
   }
   .filters input[type="search"] {
     grid-column: 1 / -1;
   }
   .grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 640px) {
   .stats {
-    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+  .stat {
+    padding: 0.8rem;
   }
   table.cal,
   .agenda-title {
@@ -488,7 +520,60 @@ table.cal td.today .cal-day {
 /* Single sign-on */
 a.sso[role="button"] { width: 100%; }
 .or { text-align: center; margin-block: 1rem; }
-.suite-link { font-size: 0.9rem; white-space: nowrap; }
+.suite-link {
+  display: inline-block;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.suite-short {
+  display: none;
+}
+@media (max-width: 640px) {
+  .suite-long {
+    display: none;
+  }
+  .suite-short {
+    display: inline;
+  }
+}
+
+/* When the menu does not fit in one row, a button opens it. Without scripts, and in browsers that do not know the
+   scripting feature, the menu is always in sight and wraps. */
+.menu-button {
+  display: none;
+}
+@media (max-width: 800px) {
+  header.site nav {
+    --pico-nav-element-spacing-vertical: 0.5rem;
+    align-items: flex-start;
+  }
+  header.site nav > ul:first-child {
+    flex: 1;
+    flex-wrap: wrap;
+  }
+  /* The name gets a row of its own when little room is left beside the link and the bell. */
+  header.site .brand-item {
+    flex: 1 1 13rem;
+  }
+}
+@media (max-width: 800px) and (scripting: enabled) {
+  .menu-button {
+    display: inline-block;
+    width: auto;
+    margin: 0.35rem 0;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.95rem;
+  }
+  .menu-button[aria-expanded="false"] + .menu {
+    display: none;
+  }
+  header.site .menu {
+    flex-basis: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    margin-bottom: 0.5rem;
+  }
+}
 
 /* Suite bar: the bell next to the link back to the suite, and the administrators' messages under the top bar. */
 .suite-bell-item[hidden],

@@ -6,7 +6,9 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,11 +32,12 @@ type authInfo struct {
 	ProviderName string // name on the single sign-on button, or ""
 	SuiteURL     string // link back to JSP-IT Business Suite, or ""
 	SuiteBar     bool   // the suite bar (bell and messages) may load: single sign-on and SuiteURL are set
+	Isolated     bool   // isolated mode: no connections to other servers
 }
 
 func (s *Server) authInfo() authInfo {
 	return authInfo{SSO: s.cfg.SSO != nil, LocalLogin: s.localLogin(), ProviderName: s.cfg.SSOProviderName,
-		SuiteURL: s.cfg.SuiteURL, SuiteBar: s.bar != nil}
+		SuiteURL: s.cfg.SuiteURL, SuiteBar: s.bar != nil, Isolated: s.cfg.Out.Isolated()}
 }
 
 // localLogin tells whether password sign-in is on. It is always on without single sign-on.
@@ -126,7 +129,7 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		s.ssoError(w, r, status, key)
 		return
 	}
-	token, err := s.store.CreateSessionWithIDToken(r.Context(), user.ID, tokens.IDToken)
+	token, err := s.store.CreateSSOSession(r.Context(), user.ID, tokens.IDToken, claims.SessionID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -140,6 +143,44 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	s.store.RecordLogin(r.Context(), user.ID)
 	s.setSessionCookie(w, token, int(s.cfg.SessionMax.Seconds()))
 	http.Redirect(w, r, p.Next, http.StatusSeeOther)
+}
+
+// backchannelLogout ends sessions when the provider tells that the person signed out there or in another app (OpenID
+// Connect Back-Channel Logout). The provider calls it from its server, so there is no cookie and no CSRF token: the
+// signature of the logout token is the authorization.
+func (s *Server) backchannelLogout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if s.cfg.SSO == nil {
+		http.NotFound(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	invalid := func() { writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"}) }
+	if err := r.ParseForm(); err != nil {
+		invalid()
+		return
+	}
+	sid, subject, err := s.cfg.SSO.VerifyLogoutToken(r.Context(), r.PostForm.Get("logout_token"))
+	if errors.Is(err, sso.ErrUnavailable) {
+		s.log.Warn("sign-out from the provider could not be checked", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable"})
+		return
+	}
+	if err != nil {
+		s.log.Warn("sign-out from the provider refused", "error", err)
+		invalid()
+		return
+	}
+	ended, err := s.store.EndSSOSessions(r.Context(), sid, subject)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	for _, session := range ended {
+		s.forgetTokens(session)
+	}
+	s.log.Info("signed out by the provider", "sessions", len(ended))
+	w.WriteHeader(http.StatusOK)
 }
 
 // linkIdentity maps the claims to a local user. On failure it returns the status and message key to show.
@@ -253,6 +294,7 @@ func (s *Server) suiteSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	var expired, expiring, mine int
 	for _, d := range docs {
+		// Expired here is an expiry before today in agendaItems, so the number and the dashboard's list agree.
 		st := d.Status(today)
 		if st == domain.StatusExpired {
 			expired++
@@ -293,6 +335,7 @@ type feedItem struct {
 	Detail string `json:"detail,omitempty"`
 	Tone   string `json:"tone"`
 	URL    string `json:"url"`
+	Mine   bool   `json:"mine"` // the item is the person's own; the dashboard's "Only mine" shows these
 }
 
 type feedResponse struct {
@@ -374,16 +417,19 @@ func dayStart(day domain.Date, loc *time.Location) time.Time {
 }
 
 // agendaItems lists the all-day items of the days from first to last (inclusive) for the person: the documents
-// that expire on a day (danger) and the reminders the person gets on a day (warning). Only documents the person
-// may see are included. The feed and the agenda share them, so an item has the same ID in both.
+// that expire on a day (danger) and the reminders the person gets on a day (warning). An expired document stays on
+// its expiry date until it is renewed or archived; a reminder whose day has passed is over (neutral), because only
+// the document itself can be late. The person's own are the documents they are responsible for. Only documents the
+// person may see are included. The feed and the agenda share them, so an item has the same ID in both.
 func (s *Server) agendaItems(ctx context.Context, user store.User, l i18n.Localizer, first, last domain.Date, loc *time.Location) ([]rankedFeedItem, error) {
 	var out []rankedFeedItem
-	agenda := func(day domain.Date, id string, rank int, tone, title, detail string, docID int64) {
+	agenda := func(day domain.Date, id string, rank int, tone, title, detail string, d store.Document) {
 		start := dayStart(day, loc)
 		out = append(out, rankedFeedItem{rank: rank, at: start, feedItem: feedItem{ID: id, Kind: "agenda",
 			Time: start.Format(time.RFC3339), AllDay: true, Title: clip(title, maxFeedTitle), Detail: clip(detail, maxFeedDetail),
-			Tone: tone, URL: s.suiteURL("/documents/" + strconv.FormatInt(docID, 10))}})
+			Tone: tone, URL: s.suiteURL("/documents/" + strconv.FormatInt(d.ID, 10)), Mine: d.ResponsibleID == user.ID}})
 	}
+	today := s.today()
 	within := func(day domain.Date) bool { return !day.Before(first) && !day.After(last) }
 
 	// Reminders come at most MaxReminderDays before the expiry date.
@@ -408,7 +454,7 @@ func (s *Server) agendaItems(ctx context.Context, user store.User, l i18n.Locali
 			if d.ResponsibleName != "" {
 				detail = append(detail, l.T("field.responsible")+": "+d.ResponsibleName)
 			}
-			agenda(d.ExpiryDate, "expiry:"+id, rank, "danger", l.T("feed.expires", d.Title), strings.Join(detail, " · "), d.ID)
+			agenda(d.ExpiryDate, "expiry:"+id, rank, "danger", l.T("feed.expires", d.Title), strings.Join(detail, " · "), d)
 		}
 		if !remindedOf(user, d) {
 			continue
@@ -416,8 +462,12 @@ func (s *Server) agendaItems(ctx context.Context, user store.User, l i18n.Locali
 		for _, step := range d.ReminderDays {
 			// Step 0 is the expiry day itself, which is listed above.
 			if day := d.ExpiryDate.AddDays(-step); step > 0 && within(day) {
-				agenda(day, "reminder:"+id+":"+strconv.Itoa(step), feedReminder, "warning", l.T("feed.reminder", d.Title),
-					l.T("feed.reminder_detail", l.Date(d.ExpiryDate), l.DaysLeft(step)), d.ID)
+				tone := "warning"
+				if day.Before(today) {
+					tone = "neutral"
+				}
+				agenda(day, "reminder:"+id+":"+strconv.Itoa(step), feedReminder, tone, l.T("feed.reminder", d.Title),
+					l.T("feed.reminder_detail", l.Date(d.ExpiryDate), l.DaysLeft(step)), d)
 			}
 		}
 	}
@@ -434,7 +484,7 @@ func (s *Server) feedItems(ctx context.Context, user store.User, l i18n.Localize
 	// Renewals recorded during the day, up to now.
 	now := s.Now()
 	if now.After(start) {
-		renewals, titles, err := s.store.RenewalsRecorded(ctx, start, end, auth.ViewerOf(user))
+		renewals, err := s.store.RenewalsRecorded(ctx, start, end, auth.ViewerOf(user))
 		if err != nil {
 			return nil, err
 		}
@@ -448,8 +498,8 @@ func (s *Server) feedItems(ctx context.Context, user store.User, l i18n.Localize
 			}
 			out = append(out, rankedFeedItem{rank: feedActivity, at: rn.CreatedAt, feedItem: feedItem{
 				ID: "renewal:" + strconv.FormatInt(rn.ID, 10), Kind: "activity", Time: rn.CreatedAt.In(loc).Format(time.RFC3339),
-				Title: clip(l.T("feed.renewed", titles[rn.DocumentID]), maxFeedTitle), Detail: clip(detail, maxFeedDetail),
-				Tone: "good", URL: s.suiteURL("/documents/" + strconv.FormatInt(rn.DocumentID, 10))}})
+				Title: clip(l.T("feed.renewed", rn.Title), maxFeedTitle), Detail: clip(detail, maxFeedDetail),
+				Tone: "good", URL: s.suiteURL("/documents/" + strconv.FormatInt(rn.DocumentID, 10)), Mine: rn.ResponsibleID == user.ID}})
 		}
 	}
 
@@ -482,9 +532,27 @@ const (
 	maxAgendaDays  = 92
 )
 
+// nearestItems keeps at most maxAgendaItems items: those that are over go first, then those farthest from today.
+func nearestItems(items []rankedFeedItem, today time.Time) []rankedFeedItem {
+	if len(items) <= maxAgendaItems {
+		return items
+	}
+	over := func(it rankedFeedItem) int {
+		if it.Tone == "neutral" {
+			return 1
+		}
+		return 0
+	}
+	slices.SortFunc(items, func(a, b rankedFeedItem) int {
+		return cmp.Or(cmp.Compare(over(a), over(b)), cmp.Compare(a.at.Sub(today).Abs(), b.at.Sub(today).Abs()), cmp.Compare(a.ID, b.ID))
+	})
+	return items[:maxAgendaItems]
+}
+
 // suiteAgenda lists the feed's agenda items of every day from from to to (inclusive): the documents that expire
 // and the reminders the person gets, sorted by time and ID. The tracker has nothing that recurs: a document
-// expires once, and its next expiry date comes from a renewal.
+// expires once, and its next expiry date comes from a renewal. These are all the documents the person may see, the
+// same that the summary counts, so scope=all has nothing to add and the parameter is not read.
 func (s *Server) suiteAgenda(w http.ResponseWriter, r *http.Request) {
 	user, l, ok := s.suiteUser(w, r)
 	if !ok {
@@ -513,10 +581,8 @@ func (s *Server) suiteAgenda(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	out = nearestItems(out, dayStart(s.today(), loc))
 	slices.SortFunc(out, func(a, b rankedFeedItem) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.ID, b.ID)) })
-	if len(out) > maxAgendaItems {
-		out = out[:maxAgendaItems]
-	}
 	items := make([]feedItem, len(out))
 	for i, it := range out {
 		items[i] = it.feedItem
@@ -529,6 +595,9 @@ func (s *Server) suiteAgenda(w http.ResponseWriter, r *http.Request) {
 type demoStatus struct {
 	Present bool `json:"present"`
 	Items   int  `json:"items"`
+	// Records are the addresses of the example records that other apps' example data links to, by the keys of the
+	// integration contract.
+	Records map[string]string `json:"records,omitempty"`
 }
 
 type demoResponse struct {
@@ -570,12 +639,64 @@ func (s *Server) suiteDemo(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	n, err := s.store.DemoCount(ctx)
+	s.writeDemo(w, r)
+}
+
+// writeDemo answers how much example data there is and where the records are that other apps link to.
+func (s *Server) writeDemo(w http.ResponseWriter, r *http.Request) {
+	n, err := s.store.DemoCount(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, demoResponse{Contract: 1, App: suiteApp, Demo: demoStatus{Present: n > 0, Items: n}})
+	ids, err := s.store.DemoRecords(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	records := map[string]string{}
+	for key, id := range ids {
+		if u := s.suiteURL("/documents/" + strconv.FormatInt(id, 10)); u != "" {
+			records[key] = u
+		}
+	}
+	writeJSON(w, http.StatusOK, demoResponse{Contract: 1, App: suiteApp, Demo: demoStatus{Present: n > 0, Items: n, Records: records}})
+}
+
+// maxDemoLinks is how many addresses PUT /api/suite/demo/links takes at a time.
+const maxDemoLinks = 100
+
+// suiteDemoLinks sets where the example records that came from other apps lead: the suite collects the addresses of
+// the example records from every app and hands them out here. Only example rows get a link, keys this app does not
+// know are ignored, and the addresses are never opened by the server.
+func (s *Server) suiteDemoLinks(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.suiteAdmin(w, r); !ok {
+		return
+	}
+	var in struct {
+		Links map[string]string `json:"links"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Links == nil || len(in.Links) > maxDemoLinks {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("links must be an object of at most %d addresses", maxDemoLinks)})
+		return
+	}
+	for _, link := range in.Links {
+		if !demoLink(link) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "every link must be an absolute http or https address of at most 2000 characters"})
+			return
+		}
+	}
+	if err := s.store.SetDemoLinks(r.Context(), in.Links); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.writeDemo(w, r)
+}
+
+// demoLink reports whether s is an absolute http or https address of at most 2000 characters.
+func demoLink(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && len(s) <= 2000 && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
 }
 
 // --- moving to another JSP-IT Business Suite installation: export and import (integration contract 1) ---

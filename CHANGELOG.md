@@ -6,6 +6,33 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Security
+
+- Signing out of JSP-IT Business Suite or another of its apps now also signs you out here, and an open page leads to the
+  sign-in. Before, the tracker stayed signed in for up to 7 days, also for the next person at a shared computer. The provider
+  must have the back-channel logout URL, which the suite sets. Sessions from before the update end as before.
+
+### Added
+
+- **Isolated mode.** `ISOLATED_MODE=true` stops every connection from the tracker to other servers: no emails, single
+  sign-on, suite features or tasks, whatever the other settings say. Administrators see it on every page and in
+  *Settings*, and everything else works as usual. If nobody has a password yet, `ADMIN_EMAIL` and `ADMIN_PASSWORD` give
+  an administrator one at the start.
+- The example data of JSP-IT Business Suite can now have working links between the apps: the insurance certificate leads
+  to its contract, the safety card to its onboarding and the sent task to its checklist, when the suite gives the links.
+- The README tells in which operating modes the tracker works, and what it exchanges with each JSP-IT application.
+- **Only mine** in the suite dashboard's Today shows the documents you are responsible for.
+
+### Changed
+
+- On narrow screens the menu opens from a **Menu** button, and no page scrolls sideways. The link back to
+  JSP-IT Business Suite is always first in the header, on a phone as *← Suite*.
+
+### Fixed
+
+- The suite dashboard's Today showed old reminders as overdue. Now only the documents that have expired are overdue there,
+  the same ones that the tracker counts as expired, until they are renewed or archived.
+
 ## [0.8.5] - 2026-12-26
 
 ### Changed

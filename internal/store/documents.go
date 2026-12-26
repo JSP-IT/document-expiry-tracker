@@ -438,33 +438,39 @@ func (s *Store) RenewalsByOthers(ctx context.Context, userID int64, from, to tim
 	return out, titles, rows.Err()
 }
 
+// RecordedRenewal is a renewal with what tells about its document.
+type RecordedRenewal struct {
+	Renewal
+	Title         string
+	ResponsibleID int64
+}
+
 // RenewalsRecorded returns the renewals recorded from from up to (not including) to of documents the viewer may
-// see, the earliest first, with the documents' titles.
-func (s *Store) RenewalsRecorded(ctx context.Context, from, to time.Time, v Viewer) ([]Renewal, map[int64]string, error) {
+// see, the earliest first.
+func (s *Store) RenewalsRecorded(ctx context.Context, from, to time.Time, v Viewer) ([]RecordedRenewal, error) {
 	clause, args := v.clause()
 	// Times are stored in UTC as RFC 3339 with whole seconds, so they compare correctly as text.
 	bounds := []any{from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339)}
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.document_id, d.title, r.renewed_on, r.new_expiry_date, COALESCE(u.name, ''), r.created_at
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.document_id, d.title, COALESCE(d.responsible_user_id, 0), r.renewed_on,
+		r.new_expiry_date, COALESCE(u.name, ''), r.created_at
 		FROM renewals r JOIN documents d ON d.id = r.document_id LEFT JOIN users u ON u.id = r.renewed_by
 		WHERE r.created_at >= ? AND r.created_at < ?`+clause+` ORDER BY r.created_at, r.id`, append(bounds, args...)...)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer rows.Close()
-	var out []Renewal
-	titles := map[int64]string{}
+	var out []RecordedRenewal
 	for rows.Next() {
-		var r Renewal
-		var title, on, ne string
+		var r RecordedRenewal
+		var on, ne string
 		var created sql.NullString
-		if err := rows.Scan(&r.ID, &r.DocumentID, &title, &on, &ne, &r.RenewedBy, &created); err != nil {
-			return nil, nil, err
+		if err := rows.Scan(&r.ID, &r.DocumentID, &r.Title, &r.ResponsibleID, &on, &ne, &r.RenewedBy, &created); err != nil {
+			return nil, err
 		}
 		r.RenewedOn, _ = domain.ParseDate(on)
 		r.NewExpiryDate, _ = domain.ParseDate(ne)
 		r.CreatedAt = parseTime(created)
-		titles[r.DocumentID] = title
 		out = append(out, r)
 	}
-	return out, titles, rows.Err()
+	return out, rows.Err()
 }

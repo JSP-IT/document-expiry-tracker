@@ -256,6 +256,7 @@ func (s *Server) suiteSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	var expired, expiring, mine int
 	for _, d := range docs {
+		// Expired here is an expiry before today in agendaItems, so the number and the dashboard's list agree.
 		st := d.Status(today)
 		if st == domain.StatusExpired {
 			expired++
@@ -296,6 +297,7 @@ type feedItem struct {
 	Detail string `json:"detail,omitempty"`
 	Tone   string `json:"tone"`
 	URL    string `json:"url"`
+	Mine   bool   `json:"mine"` // the item is the person's own; the dashboard's "Only mine" shows these
 }
 
 type feedResponse struct {
@@ -377,16 +379,19 @@ func dayStart(day domain.Date, loc *time.Location) time.Time {
 }
 
 // agendaItems lists the all-day items of the days from first to last (inclusive) for the person: the documents
-// that expire on a day (danger) and the reminders the person gets on a day (warning). Only documents the person
-// may see are included. The feed and the agenda share them, so an item has the same ID in both.
+// that expire on a day (danger) and the reminders the person gets on a day (warning). An expired document stays on
+// its expiry date until it is renewed or archived; a reminder whose day has passed is over (neutral), because only
+// the document itself can be late. The person's own are the documents they are responsible for. Only documents the
+// person may see are included. The feed and the agenda share them, so an item has the same ID in both.
 func (s *Server) agendaItems(ctx context.Context, user store.User, l i18n.Localizer, first, last domain.Date, loc *time.Location) ([]rankedFeedItem, error) {
 	var out []rankedFeedItem
-	agenda := func(day domain.Date, id string, rank int, tone, title, detail string, docID int64) {
+	agenda := func(day domain.Date, id string, rank int, tone, title, detail string, d store.Document) {
 		start := dayStart(day, loc)
 		out = append(out, rankedFeedItem{rank: rank, at: start, feedItem: feedItem{ID: id, Kind: "agenda",
 			Time: start.Format(time.RFC3339), AllDay: true, Title: clip(title, maxFeedTitle), Detail: clip(detail, maxFeedDetail),
-			Tone: tone, URL: s.suiteURL("/documents/" + strconv.FormatInt(docID, 10))}})
+			Tone: tone, URL: s.suiteURL("/documents/" + strconv.FormatInt(d.ID, 10)), Mine: d.ResponsibleID == user.ID}})
 	}
+	today := s.today()
 	within := func(day domain.Date) bool { return !day.Before(first) && !day.After(last) }
 
 	// Reminders come at most MaxReminderDays before the expiry date.
@@ -411,7 +416,7 @@ func (s *Server) agendaItems(ctx context.Context, user store.User, l i18n.Locali
 			if d.ResponsibleName != "" {
 				detail = append(detail, l.T("field.responsible")+": "+d.ResponsibleName)
 			}
-			agenda(d.ExpiryDate, "expiry:"+id, rank, "danger", l.T("feed.expires", d.Title), strings.Join(detail, " · "), d.ID)
+			agenda(d.ExpiryDate, "expiry:"+id, rank, "danger", l.T("feed.expires", d.Title), strings.Join(detail, " · "), d)
 		}
 		if !remindedOf(user, d) {
 			continue
@@ -419,8 +424,12 @@ func (s *Server) agendaItems(ctx context.Context, user store.User, l i18n.Locali
 		for _, step := range d.ReminderDays {
 			// Step 0 is the expiry day itself, which is listed above.
 			if day := d.ExpiryDate.AddDays(-step); step > 0 && within(day) {
-				agenda(day, "reminder:"+id+":"+strconv.Itoa(step), feedReminder, "warning", l.T("feed.reminder", d.Title),
-					l.T("feed.reminder_detail", l.Date(d.ExpiryDate), l.DaysLeft(step)), d.ID)
+				tone := "warning"
+				if day.Before(today) {
+					tone = "neutral"
+				}
+				agenda(day, "reminder:"+id+":"+strconv.Itoa(step), feedReminder, tone, l.T("feed.reminder", d.Title),
+					l.T("feed.reminder_detail", l.Date(d.ExpiryDate), l.DaysLeft(step)), d)
 			}
 		}
 	}
@@ -437,7 +446,7 @@ func (s *Server) feedItems(ctx context.Context, user store.User, l i18n.Localize
 	// Renewals recorded during the day, up to now.
 	now := s.Now()
 	if now.After(start) {
-		renewals, titles, err := s.store.RenewalsRecorded(ctx, start, end, auth.ViewerOf(user))
+		renewals, err := s.store.RenewalsRecorded(ctx, start, end, auth.ViewerOf(user))
 		if err != nil {
 			return nil, err
 		}
@@ -451,8 +460,8 @@ func (s *Server) feedItems(ctx context.Context, user store.User, l i18n.Localize
 			}
 			out = append(out, rankedFeedItem{rank: feedActivity, at: rn.CreatedAt, feedItem: feedItem{
 				ID: "renewal:" + strconv.FormatInt(rn.ID, 10), Kind: "activity", Time: rn.CreatedAt.In(loc).Format(time.RFC3339),
-				Title: clip(l.T("feed.renewed", titles[rn.DocumentID]), maxFeedTitle), Detail: clip(detail, maxFeedDetail),
-				Tone: "good", URL: s.suiteURL("/documents/" + strconv.FormatInt(rn.DocumentID, 10))}})
+				Title: clip(l.T("feed.renewed", rn.Title), maxFeedTitle), Detail: clip(detail, maxFeedDetail),
+				Tone: "good", URL: s.suiteURL("/documents/" + strconv.FormatInt(rn.DocumentID, 10)), Mine: rn.ResponsibleID == user.ID}})
 		}
 	}
 
@@ -485,9 +494,27 @@ const (
 	maxAgendaDays  = 92
 )
 
+// nearestItems keeps at most maxAgendaItems items: those that are over go first, then those farthest from today.
+func nearestItems(items []rankedFeedItem, today time.Time) []rankedFeedItem {
+	if len(items) <= maxAgendaItems {
+		return items
+	}
+	over := func(it rankedFeedItem) int {
+		if it.Tone == "neutral" {
+			return 1
+		}
+		return 0
+	}
+	slices.SortFunc(items, func(a, b rankedFeedItem) int {
+		return cmp.Or(cmp.Compare(over(a), over(b)), cmp.Compare(a.at.Sub(today).Abs(), b.at.Sub(today).Abs()), cmp.Compare(a.ID, b.ID))
+	})
+	return items[:maxAgendaItems]
+}
+
 // suiteAgenda lists the feed's agenda items of every day from from to to (inclusive): the documents that expire
 // and the reminders the person gets, sorted by time and ID. The tracker has nothing that recurs: a document
-// expires once, and its next expiry date comes from a renewal.
+// expires once, and its next expiry date comes from a renewal. These are all the documents the person may see, the
+// same that the summary counts, so scope=all has nothing to add and the parameter is not read.
 func (s *Server) suiteAgenda(w http.ResponseWriter, r *http.Request) {
 	user, l, ok := s.suiteUser(w, r)
 	if !ok {
@@ -516,10 +543,8 @@ func (s *Server) suiteAgenda(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	out = nearestItems(out, dayStart(s.today(), loc))
 	slices.SortFunc(out, func(a, b rankedFeedItem) int { return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.ID, b.ID)) })
-	if len(out) > maxAgendaItems {
-		out = out[:maxAgendaItems]
-	}
 	items := make([]feedItem, len(out))
 	for i, it := range out {
 		items[i] = it.feedItem

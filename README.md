@@ -386,11 +386,15 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL` (s
   for the day (by default today in the tracker's time zone): the documents that expire on the day, the reminders
   the person gets on the day (as the responsible person, as another recipient, or as an administrator for documents
   without recipients), and the renewals recorded during the day so far, with who recorded them. Only documents the
-  person may see are included, at most 50 items. It works like the summary: the same tokens, roles and languages.
+  person may see are included, at most 50 items. `mine` tells whether the person is responsible for the document. It
+  works like the summary: the same tokens, roles and languages.
 - **Suite agenda.** `GET /api/suite/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD&tz=Europe/Helsinki` gives the same
   expiries and reminders as the feed for every day from `from` to `to` (at most 92 days, at most 500 items), as
   all-day items at the start of their day in `tz` (by default the tracker's time zone), sorted by time. An item has
-  the same `id` as in the feed of its day. Any role may use it; it lists only what the person may see.
+  the same `id` as in the feed of its day. An expired document stays on its expiry date with the tone `danger` until it
+  is renewed or archived, so the expired documents of the summary are the ones that the dashboard's Today shows as
+  overdue. A reminder whose day has passed is `neutral`. Any role may use it; it lists everything the person may see, so
+  `scope=all` gives the same items.
 - **Suite demo data.** `POST /api/suite/demo?tz=Europe/Helsinki` adds example data for trying the suite: 22
   documents of a made-up small company in every state, with renewal history and two renewals recorded earlier
   today, in the language of `Accept-Language`. The administrator who adds it is responsible for some of the

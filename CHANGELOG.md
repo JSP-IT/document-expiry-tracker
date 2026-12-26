@@ -15,6 +15,12 @@ All notable changes to this project are documented in this file. The format is b
 - The example data of JSP-IT Business Suite can now have working links between the apps: the insurance certificate leads
   to its contract, the safety card to its onboarding and the sent task to its checklist, when the suite gives the links.
 - The README tells in which operating modes the tracker works, and what it exchanges with each JSP-IT application.
+- **Only mine** in the suite dashboard's Today shows the documents you are responsible for.
+
+### Fixed
+
+- The suite dashboard's Today showed old reminders as overdue. Now only the documents that have expired are overdue there,
+  the same ones that the tracker counts as expired, until they are renewed or archived.
 
 ## [0.8.5] - 2026-12-26
 

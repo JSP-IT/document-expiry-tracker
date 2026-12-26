@@ -12,7 +12,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 )
 
-// Moving the organization's data to another JSP-IT Business Suite installation (GET /api/suite/export and POST
+// Moving the organization's data to another Business Suite installation (GET /api/suite/export and POST
 // /api/suite/import). The export holds every non-demo record with its original ID; people are referred to by a
 // ref and listed once with their email address, which identifies them in the other installation.
 

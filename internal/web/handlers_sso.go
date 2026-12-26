@@ -30,7 +30,7 @@ type authInfo struct {
 	SSO          bool   // single sign-on is configured
 	LocalLogin   bool   // password sign-in is available
 	ProviderName string // name on the single sign-on button, or ""
-	SuiteURL     string // link back to JSP-IT Business Suite, or ""
+	SuiteURL     string // link back to Business Suite, or ""
 	SuiteBar     bool   // the suite bar (bell and messages) may load: single sign-on and SuiteURL are set
 	Isolated     bool   // isolated mode: no connections to other servers
 }
@@ -66,18 +66,23 @@ func (s *Server) setFlagCookie(w http.ResponseWriter, name string, maxAge int) {
 		Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
 }
 
-// ssoLogin starts single sign-on: authorization code flow with PKCE.
+// ssoLogin starts single sign-on: authorization code flow with PKCE. The suite's links have the person's language in
+// lang; another value is ignored.
 func (s *Server) ssoLogin(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.SSO == nil {
 		http.NotFound(w, r)
 		return
 	}
-	p, ok := s.pending.Begin(safeNext(r.URL.Query().Get("next")))
+	lang := r.URL.Query().Get("lang")
+	if !i18n.Supported(lang) {
+		lang = ""
+	}
+	p, ok := s.pending.Begin(safeNext(r.URL.Query().Get("next")), lang)
 	if !ok {
 		s.ssoError(w, r, http.StatusServiceUnavailable, "sso.unavailable")
 		return
 	}
-	target, err := s.cfg.SSO.AuthCodeURL(r.Context(), p.State, p.Nonce, p.Verifier)
+	target, err := s.cfg.SSO.AuthCodeURL(r.Context(), p.State, p.Nonce, p.Verifier, p.Lang)
 	if err != nil {
 		s.log.Warn("single sign-on provider not reachable", "error", err)
 		s.ssoError(w, r, http.StatusServiceUnavailable, "sso.unavailable")
@@ -128,6 +133,12 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	if key != "" {
 		s.ssoError(w, r, status, key)
 		return
+	}
+	// The language chosen in the suite is saved before the first page. A failure does not stop the sign-in.
+	if p.Lang != "" && p.Lang != user.Language {
+		if err := s.store.SetLanguage(r.Context(), user.ID, p.Lang); err != nil {
+			s.log.Error("the suite's language could not be saved", "error", err)
+		}
 	}
 	token, err := s.store.CreateSSOSession(r.Context(), user.ID, tokens.IDToken, claims.SessionID)
 	if err != nil {
@@ -212,7 +223,7 @@ func (s *Server) ssoError(w http.ResponseWriter, r *http.Request, status int, ke
 	s.render(w, r, status, "error", p)
 }
 
-// --- summary for the JSP-IT Business Suite dashboard (integration contract 1) ---
+// --- summary for the Business Suite dashboard (integration contract 1) ---
 
 type summaryItem struct {
 	ID    string `json:"id"`
@@ -323,7 +334,7 @@ func (s *Server) suiteSummary(w http.ResponseWriter, r *http.Request) {
 	}})
 }
 
-// --- feed for the JSP-IT Business Suite dashboard's "Today" list (integration contract 1) ---
+// --- feed for the Business Suite dashboard's "Today" list (integration contract 1) ---
 
 type feedItem struct {
 	ID     string `json:"id"`
@@ -335,7 +346,7 @@ type feedItem struct {
 	Detail string `json:"detail,omitempty"`
 	Tone   string `json:"tone"`
 	URL    string `json:"url"`
-	Mine   bool   `json:"mine"` // the item is the person's own; the dashboard's "Only mine" shows these
+	Mine   bool   `json:"mine"` // the item is the person's own; the dashboard's "Only my tasks" shows these
 }
 
 type feedResponse struct {
@@ -516,7 +527,7 @@ func (s *Server) feedItems(ctx context.Context, user store.User, l i18n.Localize
 	return items, nil
 }
 
-// --- agenda for calendars of JSP-IT Business Suite (integration contract 1) ---
+// --- agenda for calendars of Business Suite (integration contract 1) ---
 
 type agendaResponse struct {
 	Contract int        `json:"contract"`
@@ -590,7 +601,7 @@ func (s *Server) suiteAgenda(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, agendaResponse{Contract: 1, App: suiteApp, From: from.String(), To: to.String(), Items: items})
 }
 
-// --- demo data for JSP-IT Business Suite (integration contract 1) ---
+// --- demo data for Business Suite (integration contract 1) ---
 
 type demoStatus struct {
 	Present bool `json:"present"`
@@ -699,7 +710,7 @@ func demoLink(s string) bool {
 	return err == nil && len(s) <= 2000 && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
 }
 
-// --- moving to another JSP-IT Business Suite installation: export and import (integration contract 1) ---
+// --- moving to another Business Suite installation: export and import (integration contract 1) ---
 
 // The export format, and the newest version of it that this release reads.
 const (

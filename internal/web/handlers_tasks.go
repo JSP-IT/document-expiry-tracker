@@ -19,7 +19,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/suitetasks"
 )
 
-// "Send as a task": the renewal of an expiring or expired document goes as a task to another JSP-IT Business
+// "Send as a task": the renewal of an expiring or expired document goes as a task to another Business
 // Suite app (SUITE_TASK_URLS), such as Business Checklists or an onboarding in Employee Onboarding, and the document
 // shows the task's status there. The browser talks only to the tracker; the tracker calls the other apps with the
 // person's own access token, which never reaches the browser. A task that is done does not renew the document:
@@ -220,7 +220,7 @@ func (s *Server) renderTaskPage(w http.ResponseWriter, r *http.Request, req *req
 			case src.State == suitetasks.OK && src.App != "" && len(src.Targets) > 0:
 				// An app that answers with no targets (the person may not add tasks there) is left out, like one
 				// without a role.
-				data.Sources = append(data.Sources, taskSource{App: src.App, Name: src.Name, Targets: src.Targets,
+				data.Sources = append(data.Sources, taskSource{App: src.App, Name: req.l.App(src.App, src.Name), Targets: src.Targets,
 					AlreadySent: already[src.App]})
 			}
 		}
@@ -274,11 +274,11 @@ func (s *Server) documentTaskSend(w http.ResponseWriter, r *http.Request, req *r
 		return
 	}
 	state, task := s.tasks.Send(r.Context(), token, l.Lang, app, body, key)
-	name := s.tasks.AppName(app)
+	name := s.tasks.AppName(app, l.Lang)
 	switch state {
 	case suitetasks.OK:
 		err := s.store.SaveDocumentTask(r.Context(), store.DocumentTask{DocumentID: d.ID, ExpiryDate: d.ExpiryDate, App: app,
-			AppName: name, TaskID: task.ID, TaskURL: task.URL, Title: body.Title, SendKey: key}, req.user.ID)
+			AppName: s.tasks.AppName(app, "en"), TaskID: task.ID, TaskURL: task.URL, Title: body.Title, SendKey: key}, req.user.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			s.notFound(w, r, req)
 			return

@@ -9,7 +9,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 )
 
-// Documents made by other JSP-IT Business Suite apps (POST /api/suite/documents) and their status for those apps
+// Documents made by other Business Suite apps (POST /api/suite/documents) and their status for those apps
 // (GET /api/suite/documents?ids=).
 
 // ErrKeyReused is returned when a person's idempotency key was used before with another request.

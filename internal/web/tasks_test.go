@@ -189,6 +189,16 @@ func TestSendAsTask(t *testing.T) {
 		}
 	}
 	checkPage(t, "document with a task", body)
+	// In Finnish the other app has its Finnish name, although the saved name is English.
+	if err := e.st.SetLanguage(ctx, e.admin, "fi"); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := c.get(page); !strings.Contains(body, "Lähetetty tehtäväksi sovellukseen Tarkistuslistat: ") || strings.Contains(body, "Business Checklists") {
+		t.Error("the Finnish document page has the English name of the other app")
+	}
+	if err := e.st.SetLanguage(ctx, e.admin, "en"); err != nil {
+		t.Fatal(err)
+	}
 
 	// Sending again gives the same task there and changes nothing here.
 	checklists.answer("POST /api/suite/tasks", http.StatusOK, checklistTask)

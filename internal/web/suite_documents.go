@@ -21,7 +21,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/suitetasks"
 )
 
-// Documents from other JSP-IT Business Suite apps (integration contract 1, "Document endpoints"): a contract in
+// Documents from other Business Suite apps (integration contract 1, "Document endpoints"): a contract in
 // Contract Reminder or an onboarding in Employee Onboarding makes a document here, such as the insurance certificate
 // the contract requires or the newcomer's work permit, with a link back, and later asks how the documents are doing.
 //
@@ -39,31 +39,6 @@ const (
 	maxStatusIDs     = 50
 	maxResponsibleEm = 254
 )
-
-// suiteAppNames names the JSP-IT apps by their ids, for the "From <app>" line of a document.
-var suiteAppNames = map[string]string{
-	"business-calendar":    "Business Calendar",
-	"business-checklists":  "Business Checklists",
-	"cashflow-planner":     "Cashflow Planner",
-	"contract-reminder":    "Contract Reminder",
-	"employee-onboarding":  "Employee Onboarding",
-	"equipment-checkout":   "Equipment Checkout",
-	"handover-log":         "Handover Log",
-	"meeting-minutes":      "Meeting Minutes",
-	"office-booking":       "Office Booking",
-	"price-list-builder":   "Price List Builder",
-	"quotation-calculator": "Quotation Calculator",
-	"staff-manager":        "JSP-StaffManager",
-	"timesheet":            "JSP-Timesheet",
-}
-
-// suiteAppName names an app by its id, or gives the id for an app that is not in the list.
-func suiteAppName(app string) string {
-	if n, ok := suiteAppNames[app]; ok {
-		return n
-	}
-	return app
-}
 
 type apiIssue struct {
 	Path    string `json:"path"`

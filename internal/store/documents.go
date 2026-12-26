@@ -40,14 +40,14 @@ type Document struct {
 	ExtraRecipients string // more reminder addresses, comma separated
 	Confidential    bool
 	Archived        bool
-	Demo            bool // example data of JSP-IT Business Suite; never reminded by email
+	Demo            bool // example data of Business Suite; never reminded by email
 	// Source is the record in another suite app that the document was made from; empty for the tracker's own.
 	Source    DocumentSource
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-// DocumentSource is the record in another JSP-IT Business Suite app that a document was made from, such as a
+// DocumentSource is the record in another Business Suite app that a document was made from, such as a
 // contract in Contract Reminder: the app's id, the record's title there and its address (http or https, or "").
 type DocumentSource struct {
 	App   string

@@ -88,9 +88,12 @@ func TestParseStatuses(t *testing.T) {
 func TestNameForURL(t *testing.T) {
 	for in, want := range map[string]string{"http://checklists:3000": "Business Checklists", "http://employee-onboarding.internal": "Employee Onboarding",
 		"http://onboarding:8080": "Employee Onboarding", "https://tasks.example.com": "tasks.example.com"} {
-		if got := NameForURL(in); got != want {
+		if got := NameForURL(in, "en"); got != want {
 			t.Errorf("%s: %q", in, got)
 		}
+	}
+	if got := NameForURL("http://checklists:3000", "fi"); got != "Tarkistuslistat" {
+		t.Errorf("in Finnish: %q", got)
 	}
 }
 

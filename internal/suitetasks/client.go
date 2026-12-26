@@ -1,4 +1,4 @@
-// Package suitetasks sends document renewals as tasks to other JSP-IT Business Suite apps, such as Business
+// Package suitetasks sends document renewals as tasks to other Business Suite apps, such as Business
 // Checklists and Employee Onboarding (SUITE_TASK_URLS), and asks them how the tasks are doing: their targets
 // (GET /api/suite/tasks/targets), a new task (POST /api/suite/tasks) and the tasks' status (GET
 // /api/suite/tasks?ids=). The calls go from the tracker's server with the person's own access token (integration
@@ -21,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
 	"github.com/JSP-IT/document-expiry-tracker/internal/outbound"
 )
 
@@ -199,7 +200,7 @@ func (c *Client) Targets(ctx context.Context, token, lang string) (signIn bool, 
 	var wg sync.WaitGroup
 	for i, base := range c.URLs {
 		wg.Go(func() {
-			fallback := Source{Name: NameForURL(base), Targets: []Target{}}
+			fallback := Source{Name: NameForURL(base, lang), Targets: []Target{}}
 			res := c.call(ctx, http.MethodGet, base+"/api/suite/tasks/targets", token, lang, nil, nil)
 			switch {
 			case res.state == SignIn:
@@ -258,14 +259,12 @@ func (c *Client) base(ctx context.Context, token, lang, app string) (string, boo
 	return base, ok
 }
 
-// AppName returns the name app gave in its targets answer, or a name for its id.
-func (c *Client) AppName(app string) string {
+// AppName returns the name of app in lang: the name the suite has for its id, or for another app the name it gave in its
+// targets answer.
+func (c *Client) AppName(app, lang string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if n, ok := c.names[app]; ok {
-		return n
-	}
-	return NameForURL("http://" + app)
+	return i18n.For(lang).App(app, c.names[app])
 }
 
 // Send creates a task in app with the idempotency key key: the same key from the same person gives the task
@@ -384,7 +383,7 @@ func parseTargets(b []byte) (app, name string, targets []Target, ok bool) {
 	if err := json.Unmarshal(m["targets"], &list); err != nil || list == nil {
 		return "", "", nil, false
 	}
-	name = NameForURL("http://" + app)
+	name = i18n.For("en").App(app, "")
 	if s, ok := str(m["name"]); ok {
 		if n, ok := plain(s, maxNameLen); ok && n != "" {
 			name = n
@@ -499,26 +498,26 @@ func parseStatuses(b []byte, app string) (map[string]Status, bool) {
 	return out, true
 }
 
-// appNames names the JSP-IT apps that take tasks by their ids and by their service names in the suite, for an app
-// that did not answer.
-var appNames = map[string]string{
-	"business-checklists": "Business Checklists",
-	"checklists":          "Business Checklists",
-	"employee-onboarding": "Employee Onboarding",
-	"onboarding":          "Employee Onboarding",
+// taskApps are the JSP-IT apps that take tasks by their ids and by their service names in the suite, for an app that did
+// not answer.
+var taskApps = map[string]string{
+	"business-checklists": "business-checklists",
+	"checklists":          "business-checklists",
+	"employee-onboarding": "employee-onboarding",
+	"onboarding":          "employee-onboarding",
 }
 
-// NameForURL names a configured app before (or without) its answer: the JSP-IT app its host name names, else the
+// NameForURL names a configured app in lang before (or without) its answer: the JSP-IT app its host name names, else the
 // host.
-func NameForURL(base string) string {
+func NameForURL(base, lang string) string {
 	u, err := url.Parse(base)
 	if err != nil || u.Hostname() == "" {
 		return base
 	}
 	host := strings.ToLower(u.Hostname())
-	for id, name := range appNames {
-		if host == id || strings.HasPrefix(host, id+".") || strings.HasPrefix(host, id+"-") {
-			return name
+	for service, id := range taskApps {
+		if host == service || strings.HasPrefix(host, service+".") || strings.HasPrefix(host, service+"-") {
+			return i18n.For(lang).App(id, "")
 		}
 	}
 	return host

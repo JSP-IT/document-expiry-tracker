@@ -21,15 +21,20 @@ All notable changes to this project are documented in this file. The format is b
 - The example data of JSP-IT Business Suite can now have working links between the apps: the insurance certificate leads
   to its contract, the safety card to its onboarding and the sent task to its checklist, when the suite gives the links.
 - The README tells in which operating modes the tracker works, and what it exchanges with each JSP-IT application.
-- **Only mine** in the suite dashboard's Today shows the documents you are responsible for.
+- **Only my tasks** in the suite dashboard's Today shows the documents you are responsible for.
 
 ### Changed
 
 - On narrow screens the menu opens from a **Menu** button, and no page scrolls sideways. The link back to
-  JSP-IT Business Suite is always first in the header, on a phone as *← Suite*.
+  the suite is always first in the header and says **Business Suite**, also on a phone. Every page calls the suite so.
+- In Finnish, the tracker and the other apps of JSP-IT Business Suite are called by their Finnish names everywhere, as here
+  *Asiakirjaseuranta*. Earlier the names were partly in English.
 
 ### Fixed
 
+- The tracker now follows the language chosen in JSP-IT Business Suite: it opens in that language, and a page opened from
+  another app, a bookmark or an email changes to it, unless you have already typed something on it. A language chosen in
+  the tracker under *Account* is now used in the whole suite.
 - The suite dashboard's Today showed old reminders as overdue. Now only the documents that have expired are overdue there,
   the same ones that the tracker counts as expired, until they are renewed or archived.
 

@@ -35,7 +35,7 @@ func PDF(w io.Writer, docs []store.Document, l i18n.Localizer, today domain.Date
 	tr := pdf.UnicodeTranslatorFromDescriptor("") // cp1252: covers Finnish and most Western European text
 	title := l.T("report.title")
 	pdf.SetTitle(title, true)
-	pdf.SetCreator("Document Expiry Tracker", true)
+	pdf.SetCreator(l.T("app.name"), true)
 	pdf.SetMargins(12, 12, 12)
 	pdf.SetAutoPageBreak(true, 16)
 	pdf.AliasNbPages("{nb}")

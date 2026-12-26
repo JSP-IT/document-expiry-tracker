@@ -220,7 +220,7 @@ func (s *Server) renderTaskPage(w http.ResponseWriter, r *http.Request, req *req
 			case src.State == suitetasks.OK && src.App != "" && len(src.Targets) > 0:
 				// An app that answers with no targets (the person may not add tasks there) is left out, like one
 				// without a role.
-				data.Sources = append(data.Sources, taskSource{App: src.App, Name: src.Name, Targets: src.Targets,
+				data.Sources = append(data.Sources, taskSource{App: src.App, Name: req.l.App(src.App, src.Name), Targets: src.Targets,
 					AlreadySent: already[src.App]})
 			}
 		}
@@ -274,11 +274,11 @@ func (s *Server) documentTaskSend(w http.ResponseWriter, r *http.Request, req *r
 		return
 	}
 	state, task := s.tasks.Send(r.Context(), token, l.Lang, app, body, key)
-	name := s.tasks.AppName(app)
+	name := s.tasks.AppName(app, l.Lang)
 	switch state {
 	case suitetasks.OK:
 		err := s.store.SaveDocumentTask(r.Context(), store.DocumentTask{DocumentID: d.ID, ExpiryDate: d.ExpiryDate, App: app,
-			AppName: name, TaskID: task.ID, TaskURL: task.URL, Title: body.Title, SendKey: key}, req.user.ID)
+			AppName: s.tasks.AppName(app, "en"), TaskID: task.ID, TaskURL: task.URL, Title: body.Title, SendKey: key}, req.user.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			s.notFound(w, r, req)
 			return

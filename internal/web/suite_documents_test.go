@@ -109,7 +109,7 @@ func TestSuiteDocumentTargets(t *testing.T) {
 		if err := json.Unmarshal(body, &got); err != nil || resp.StatusCode != http.StatusOK || resp.Header.Get("Cache-Control") != "no-store" {
 			t.Fatalf("targets: status %d: %s", resp.StatusCode, body)
 		}
-		if got.Contract != 1 || got.App != clientID || got.Name != "Document Expiry Tracker" || len(got.Targets) != len(cats)+1 {
+		if got.Contract != 1 || got.App != clientID || got.Name != map[string]string{"en": "Document Expiry Tracker", "fi": "Asiakirjaseuranta"}[lang] || len(got.Targets) != len(cats)+1 {
 			t.Fatalf("targets: %+v", got)
 		}
 		if got.Targets[0].ID != categoryTarget(cats[0].ID) || got.Targets[0].Title != cats[0].Name || got.Targets[0].Detail == "" {

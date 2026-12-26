@@ -344,6 +344,9 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request, req *request
 			s.serverError(w, r, err)
 			return
 		default:
+			if f.Self && u.Language != old.Language {
+				s.tellSuiteLanguage(r, req, u.Language)
+			}
 			redirect(w, r, "/users?notice=saved")
 			return
 		}

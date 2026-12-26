@@ -264,9 +264,9 @@ func documentSource(l i18n.Localizer, src store.DocumentSource) *sourceView {
 	if src.App == "" {
 		return nil
 	}
-	v := &sourceView{Text: l.T("source.from_app", suiteAppName(src.App))}
+	v := &sourceView{Text: l.T("source.from_app", l.App(src.App, ""))}
 	if src.Title != "" {
-		v.Text = l.T("source.from", suiteAppName(src.App), src.Title)
+		v.Text = l.T("source.from", l.App(src.App, ""), src.Title)
 	}
 	if suitetasks.WebAddress(src.URL) {
 		v.URL = src.URL

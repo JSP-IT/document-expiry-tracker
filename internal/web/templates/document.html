@@ -119,7 +119,7 @@
 <ul>
 {{range $d.Tasks}}
 <li>
-<span class="sent-task-title">{{if .Link}}<a href="{{.TaskURL}}" target="_blank" rel="noopener noreferrer">{{$.L.T "task.sent" .AppName .Title}}<span class="visually-hidden"> {{$.L.T "task.new_tab"}}</span></a>{{else}}{{$.L.T "task.sent" .AppName .Title}}{{end}}</span>
+<span class="sent-task-title">{{if .Link}}<a href="{{.TaskURL}}" target="_blank" rel="noopener noreferrer">{{$.L.T "task.sent" ($.L.App .App .AppName) .Title}}<span class="visually-hidden"> {{$.L.T "task.new_tab"}}</span></a>{{else}}{{$.L.T "task.sent" ($.L.App .App .AppName) .Title}}{{end}}</span>
 {{if .StatusText}}<span class="badge {{.StatusTone}}">{{.StatusText}}</span>{{end}}
 <br><small class="muted">{{.Sent}}{{if not .Current}} · {{$.L.T "task.for_expiry" ($.L.Date .ExpiryDate)}}{{end}}</small>
 {{if and .Current (eq .Status "done")}}<p class="flash flash-info sent-task-hint">{{$.L.T "task.done_hint"}}</p>{{end}}

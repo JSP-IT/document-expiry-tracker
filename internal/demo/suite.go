@@ -78,7 +78,7 @@ var suiteDocs = []suiteDoc{
 		renewedToday: true, todayBy: caller},
 	{en: "Hot work card", fi: "Tulityökortti", category: 1, identifier: "TT-48213", ownerEN: "Oskari Heikkinen", ownerFI: "Oskari Heikkinen",
 		responsible: maija, issuer: "Training provider", expiresIn: -12, renewals: 1},
-	{en: "Occupational safety card", fi: "Työturvallisuuskortti", category: 1, identifier: "TTK-90122", ownerEN: "Mikko Rantanen",
+	{en: "Working at height card", fi: "Korkealla työskentelyn kortti", category: 1, identifier: "KT-90122", ownerEN: "Mikko Rantanen",
 		ownerFI: "Mikko Rantanen", responsible: maija, issuer: "Training provider", expiresIn: 21},
 	{en: "Occupational safety card", fi: "Työturvallisuuskortti", category: 1, identifier: "TTK-93410", ownerEN: "Antti Laine",
 		ownerFI: "Antti Laine", responsible: juha, issuer: "Training provider", expiresIn: 1766,

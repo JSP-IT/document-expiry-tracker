@@ -43,15 +43,39 @@ func taskCheckDue(t store.DocumentTask, now time.Time) bool {
 }
 
 // taskKey is the idempotency key of the renewal of a document's expiry date sent to app:
-// document-expiry-tracker:renewal:<document id>-<expiry date>:<app>. After a renewal, the new expiry date gives a
-// new key, so the next renewal becomes a new task. A key longer than the contract allows is shortened to a hash.
-func taskKey(docID int64, expiry domain.Date, app string) string {
-	key := suiteApp + ":renewal:" + strconv.FormatInt(docID, 10) + "-" + strings.ReplaceAll(expiry.String(), "-", "") + ":" + app
+// document-expiry-tracker:renewal:<document id>-<expiry date>-<added>:<app>. After a renewal, the new expiry date gives
+// a new key, so the next renewal becomes a new task. <added> comes from the time when the document was added: the
+// database gives the number of a deleted newest document to the next one, which must not get the deleted one's task.
+// A zero added gives the earlier key without it. A key longer than the contract allows is shortened to a hash.
+func taskKey(docID int64, expiry domain.Date, added time.Time, app string) string {
+	key := suiteApp + ":renewal:" + strconv.FormatInt(docID, 10) + "-" + strings.ReplaceAll(expiry.String(), "-", "")
+	if !added.IsZero() {
+		key += "-" + strconv.FormatInt(added.Unix(), 36)
+	}
+	key += ":" + app
 	if len(key) <= 80 {
 		return key
 	}
 	sum := sha256.Sum256([]byte(key))
 	return suiteApp + ":renewal:" + hex.EncodeToString(sum[:])[:48]
+}
+
+// sendKey is the idempotency key for sending the document's current renewal to app: the one it was sent with before,
+// or a new one.
+func (s *Server) sendKey(ctx context.Context, d store.Document, app string) (string, error) {
+	sent, err := s.store.DocumentTasks(ctx, d.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, t := range sent {
+		if t.App == app && t.ExpiryDate == d.ExpiryDate && !t.Demo {
+			if t.SendKey != "" {
+				return t.SendKey, nil
+			}
+			return taskKey(d.ID, d.ExpiryDate, time.Time{}, app), nil
+		}
+	}
+	return taskKey(d.ID, d.ExpiryDate, d.CreatedAt, app), nil
 }
 
 // taskView is a sent task as the document page shows it.
@@ -244,12 +268,17 @@ func (s *Server) documentTaskSend(w http.ResponseWriter, r *http.Request, req *r
 		s.serverError(w, r, err)
 		return
 	}
-	state, task := s.tasks.Send(r.Context(), token, l.Lang, app, body, taskKey(d.ID, d.ExpiryDate, app))
+	key, err := s.sendKey(r.Context(), d, app)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	state, task := s.tasks.Send(r.Context(), token, l.Lang, app, body, key)
 	name := s.tasks.AppName(app)
 	switch state {
 	case suitetasks.OK:
 		err := s.store.SaveDocumentTask(r.Context(), store.DocumentTask{DocumentID: d.ID, ExpiryDate: d.ExpiryDate, App: app,
-			AppName: name, TaskID: task.ID, TaskURL: task.URL, Title: body.Title}, req.user.ID)
+			AppName: name, TaskID: task.ID, TaskURL: task.URL, Title: body.Title, SendKey: key}, req.user.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			s.notFound(w, r, req)
 			return

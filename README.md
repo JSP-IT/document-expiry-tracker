@@ -319,7 +319,8 @@ renewal as a task* to editors and administrators who may change it:
   due date the person can change (by default the expiry date, or today for an expired document; the next reminder
   date is shown as a hint), the expiry date and the document's number, owner and issuer (only the name of a
   confidential document), the responsible person's email address as the assignee, and a link back to the document.
-  The idempotency key `document-expiry-tracker:renewal:<document id>-<expiry date>:<app>` makes sending the renewal
+  The idempotency key `document-expiry-tracker:renewal:<document id>-<expiry date>-<added>:<app>` (`<added>` comes from
+  the time when the document was added, so a deleted document's number never gives its task) makes sending the renewal
   of the same expiry date again to the same app give the same task there; after a renewal, the new expiry date can
   be sent as a new task.
 - **The status.** The document shows "Sent as a task to <app>: <title>" with a link to the task, who sent it and

@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The example data that JSP-IT Business Suite adds is now that of the example company the suite's apps share: its
+  people, the site and the records the documents came from are the same as in the other apps. It also has the safety
+  card of the newcomer in Employee Onboarding.
+
 ### Fixed
 
 - The renewal of a new document could be linked to the old, perhaps already completed task of a deleted document with

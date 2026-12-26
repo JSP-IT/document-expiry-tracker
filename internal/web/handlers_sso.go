@@ -6,7 +6,9 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -530,6 +532,9 @@ func (s *Server) suiteAgenda(w http.ResponseWriter, r *http.Request) {
 type demoStatus struct {
 	Present bool `json:"present"`
 	Items   int  `json:"items"`
+	// Records are the addresses of the example records that other apps' example data links to, by the keys of the
+	// integration contract.
+	Records map[string]string `json:"records,omitempty"`
 }
 
 type demoResponse struct {
@@ -571,12 +576,64 @@ func (s *Server) suiteDemo(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	n, err := s.store.DemoCount(ctx)
+	s.writeDemo(w, r)
+}
+
+// writeDemo answers how much example data there is and where the records are that other apps link to.
+func (s *Server) writeDemo(w http.ResponseWriter, r *http.Request) {
+	n, err := s.store.DemoCount(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, demoResponse{Contract: 1, App: suiteApp, Demo: demoStatus{Present: n > 0, Items: n}})
+	ids, err := s.store.DemoRecords(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	records := map[string]string{}
+	for key, id := range ids {
+		if u := s.suiteURL("/documents/" + strconv.FormatInt(id, 10)); u != "" {
+			records[key] = u
+		}
+	}
+	writeJSON(w, http.StatusOK, demoResponse{Contract: 1, App: suiteApp, Demo: demoStatus{Present: n > 0, Items: n, Records: records}})
+}
+
+// maxDemoLinks is how many addresses PUT /api/suite/demo/links takes at a time.
+const maxDemoLinks = 100
+
+// suiteDemoLinks sets where the example records that came from other apps lead: the suite collects the addresses of
+// the example records from every app and hands them out here. Only example rows get a link, keys this app does not
+// know are ignored, and the addresses are never opened by the server.
+func (s *Server) suiteDemoLinks(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.suiteAdmin(w, r); !ok {
+		return
+	}
+	var in struct {
+		Links map[string]string `json:"links"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Links == nil || len(in.Links) > maxDemoLinks {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("links must be an object of at most %d addresses", maxDemoLinks)})
+		return
+	}
+	for _, link := range in.Links {
+		if !demoLink(link) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "every link must be an absolute http or https address of at most 2000 characters"})
+			return
+		}
+	}
+	if err := s.store.SetDemoLinks(r.Context(), in.Links); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.writeDemo(w, r)
+}
+
+// demoLink reports whether s is an absolute http or https address of at most 2000 characters.
+func demoLink(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && len(s) <= 2000 && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
 }
 
 // --- moving to another JSP-IT Business Suite installation: export and import (integration contract 1) ---

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -152,12 +153,12 @@ func TestSuiteDemoAddsMarkedData(t *testing.T) {
 		!d.Demo.Present || d.Demo.Items != demoItems("en") {
 		t.Fatalf("POST: status %d, %+v, want %d items", resp.StatusCode, d, demoItems("en"))
 	}
-	if _, g := demoRequest(e, http.MethodGet, "", adminTok, ""); g.Demo != d.Demo {
+	if _, g := demoRequest(e, http.MethodGet, "", adminTok, ""); !reflect.DeepEqual(g.Demo, d.Demo) {
 		t.Errorf("GET after POST: %+v", g.Demo)
 	}
 
 	// Posting again leaves one fresh set.
-	if _, d2 := demoRequest(e, http.MethodPost, "?tz=Europe/Helsinki", adminTok, "en"); d2.Demo != d.Demo {
+	if _, d2 := demoRequest(e, http.MethodPost, "?tz=Europe/Helsinki", adminTok, "en"); d2.Demo.Items != d.Demo.Items || !d2.Demo.Present {
 		t.Errorf("second POST: %+v", d2.Demo)
 	}
 	docs := allDocuments(e)

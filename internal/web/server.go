@@ -179,6 +179,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/suite/demo", s.suiteDemo)
 	mux.HandleFunc("POST /api/suite/demo", s.suiteDemo)
 	mux.HandleFunc("DELETE /api/suite/demo", s.suiteDemo)
+	mux.HandleFunc("PUT /api/suite/demo/links", s.suiteDemoLinks)
 	mux.HandleFunc("GET /api/suite/export", s.suiteExport)
 	mux.HandleFunc("GET /api/suite/import", s.suiteImportStatus)
 	mux.HandleFunc("POST /api/suite/import", s.suiteImportPost)
@@ -295,8 +296,8 @@ func sessionOf(r *http.Request) (store.Session, bool) {
 // bearer token, never the session cookie, so another site cannot make a browser use them with the person's rights.
 func (s *Server) checkCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == "/api/suite/demo" || r.URL.Path == "/api/suite/import" ||
-			r.URL.Path == "/api/suite/documents" {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == "/api/suite/demo" || r.URL.Path == "/api/suite/demo/links" ||
+			r.URL.Path == "/api/suite/import" || r.URL.Path == "/api/suite/documents" {
 			next.ServeHTTP(w, r)
 			return
 		}

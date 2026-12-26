@@ -35,6 +35,9 @@ go run ./scripts/checklicenses      # after dependency changes: go run ./scripts
 
 ## Guidelines
 
+The lasting rules for people and coding assistants are in [.github/copilot-instructions.md](.github/copilot-instructions.md);
+[AGENTS.md](AGENTS.md) points to it.
+
 - **Rules belong in `internal/domain`** (statuses, reminder steps, renewal dates) and need tests there. Dates are
   calendar dates in the server's time zone; use `domain.Date`, not `time.Time`, for them.
 - **Authorization** is checked in the handlers with `internal/auth`, and confidential documents are filtered in the
@@ -44,6 +47,8 @@ go run ./scripts/checklicenses      # after dependency changes: go run ./scripts
   placeholders match and that every key used in the code and templates exists.
 - **No inline styles or scripts:** the Content Security Policy blocks them. Use classes in
   `internal/web/static/app.css` and `app.js`. Pages must keep working without JavaScript.
+- **Connections to other servers** go only through `internal/outbound`, so that isolated mode stops them all. A test
+  refuses HTTP clients and dialers made elsewhere.
 - **Privacy:** do not log document details or add external services, fonts or analytics.
 - **Dependencies:** only permissively licensed modules (see [docs/dependency-licenses.md](docs/dependency-licenses.md));
   `scripts/checklicenses` runs in CI and keeps `THIRD_PARTY_LICENSES.txt` up to date.

@@ -56,8 +56,8 @@ information disclosure in error messages or logs, and denial of service through 
   after `SESSION_MAX_DAYS` in any case. Changing a password, an administrator setting a new one or deactivating a
   user ends the user's other sessions.
 - **CSRF:** every state-changing request needs the session's CSRF token (form field or `X-CSRF-Token` header for
-  htmx), and requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` are refused. The suite's demo data
-  and import endpoints are the exception: they accept only a bearer token, never the session cookie.
+  htmx), and requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` are refused. The suite's demo data,
+  import and document endpoints are the exception: they accept only a bearer token, never the session cookie.
 - **Authorization:** checked on the server for every action. Confidential documents are filtered in the database
   queries for everyone except administrators and the responsible person, and they answer "not found" to others.
   Reminder emails name them only as "a confidential document".
@@ -71,6 +71,10 @@ information disclosure in error messages or logs, and denial of service through 
   are prefixed with an apostrophe.
 - **Email:** STARTTLS is required in `starttls` mode, certificates are verified, and credentials are refused
   without encryption.
+- **Connections to other servers:** all go through one gate in the code (`internal/outbound`). With
+  `ISOLATED_MODE=true` it refuses every one of them before it is opened, and the log names the ignored settings
+  without their values. The mode does not weaken the sign-in: only `ADMIN_EMAIL` and `ADMIN_PASSWORD` at the start can
+  give an administrator a password, and only when no administrator has one.
 - **Container:** a distroless image without a shell or package manager, running as a non-root user.
 
 ## Operating it securely

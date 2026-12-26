@@ -6,6 +6,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Isolated mode.** `ISOLATED_MODE=true` stops every connection from the tracker to other servers: no emails, single
+  sign-on, suite features or tasks, whatever the other settings say. Administrators see it on every page and in
+  *Settings*, and everything else works as usual. If nobody has a password yet, `ADMIN_EMAIL` and `ADMIN_PASSWORD` give
+  an administrator one at the start.
+- The example data of JSP-IT Business Suite can now have working links between the apps: the insurance certificate leads
+  to its contract, the safety card to its onboarding and the sent task to its checklist, when the suite gives the links.
+- The README tells in which operating modes the tracker works, and what it exchanges with each JSP-IT application.
+
 ## [0.8.5] - 2026-12-26
 
 ### Changed

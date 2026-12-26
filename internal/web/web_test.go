@@ -17,6 +17,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/auth"
 	"github.com/JSP-IT/document-expiry-tracker/internal/demo"
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
+	"github.com/JSP-IT/document-expiry-tracker/internal/outbound"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
 )
 
@@ -84,7 +85,7 @@ func newEnvWith(t *testing.T, configure func(*Config)) *env {
 	if e.secret == 0 || e.expired == 0 {
 		t.Fatal("demo data lacks a confidential or an expired document")
 	}
-	cfg := Config{Location: time.UTC, DefaultLang: "en", Version: "test"}
+	cfg := Config{Location: time.UTC, DefaultLang: "en", Version: "test", Out: outbound.New(false)}
 	if configure != nil {
 		configure(&cfg)
 	}

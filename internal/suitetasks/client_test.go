@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/JSP-IT/document-expiry-tracker/internal/outbound"
 )
 
 func TestParseTargets(t *testing.T) {
@@ -106,7 +108,7 @@ func TestClientStates(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c := &Client{URLs: []string{srv.URL}, Timeout: time.Second}
+	c := &Client{URLs: []string{srv.URL}, Timeout: time.Second, Out: outbound.New(false)}
 	for code, want := range map[int]State{http.StatusUnauthorized: SignIn, http.StatusForbidden: Forbidden, http.StatusNotFound: Unsupported,
 		http.StatusMethodNotAllowed: Unsupported, http.StatusInternalServerError: Unavailable, http.StatusFound: Unavailable,
 		http.StatusOK: Unavailable} {

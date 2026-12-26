@@ -20,6 +20,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/auth"
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
+	"github.com/JSP-IT/document-expiry-tracker/internal/outbound"
 	"github.com/JSP-IT/document-expiry-tracker/internal/reminders"
 	"github.com/JSP-IT/document-expiry-tracker/internal/sso"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
@@ -43,6 +44,10 @@ type Config struct {
 	DefaultLang  string
 	BaseURL      string
 	Version      string
+
+	// Out is the way of every connection to another server. When it is closed (ISOLATED_MODE), the pages say so to the
+	// administrators.
+	Out outbound.Gate
 
 	// SSO is the single sign-on client, or nil when single sign-on is off.
 	SSO *sso.Client
@@ -112,7 +117,7 @@ func New(cfg Config, st *store.Store, mailer reminders.Mailer, scheduler *remind
 		for i, u := range cfg.SuiteTaskURLs {
 			urls[i] = strings.TrimRight(u, "/")
 		}
-		s.tasks = &suitetasks.Client{URLs: urls, Timeout: 5 * time.Second}
+		s.tasks = &suitetasks.Client{URLs: urls, Timeout: 5 * time.Second, Out: cfg.Out}
 	}
 	return s, nil
 }
@@ -125,7 +130,7 @@ func newSuiteBar(cfg Config, tokens *suitebar.TokenStore) *suitebar.Client {
 		internal = cfg.SuiteURL
 	}
 	return &suitebar.Client{PublicURL: strings.TrimRight(cfg.SuiteURL, "/"), InternalURL: strings.TrimRight(internal, "/"),
-		Timeout: 3 * time.Second, CacheFor: time.Minute, Tokens: tokens}
+		Timeout: 3 * time.Second, CacheFor: time.Minute, Out: cfg.Out, Tokens: tokens}
 }
 
 // newTokenStore keeps the people's tokens from single sign-on in memory for as long as a session can last, and

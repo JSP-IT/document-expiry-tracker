@@ -35,11 +35,16 @@ var en = map[string]string{
 	"notice.password_set":     "The new password was set and the user was signed out everywhere.",
 	"notice.task_sent":        "The renewal was sent as a task. Its status is shown here.",
 
-	"login.title":        "Sign in",
-	"login.intro":        "Keep track of certificates, permits, inspections and other documents that expire.",
-	"login.submit":       "Sign in",
-	"login.failed":       "The email address or password is wrong.",
-	"login.throttled":    "Too many failed attempts. Wait 15 minutes and try again.",
+	"login.title":     "Sign in",
+	"login.intro":     "Keep track of certificates, permits, inspections and other documents that expire.",
+	"login.submit":    "Sign in",
+	"login.failed":    "The email address or password is wrong.",
+	"login.throttled": "Too many failed attempts. Wait 15 minutes and try again.",
+	// Isolated mode (ISOLATED_MODE): shown to administrators.
+	"isolated.badge":  "Isolated",
+	"isolated.notice": "Isolated mode: this app makes no connections to other servers. Single sign-on, the suite features and email are off, whatever their settings say. Everything else works as usual.",
+	"isolated.email":  "Email is off in isolated mode: reminders are neither sent nor queued.",
+
 	"sso.button":         "Sign in with single sign-on",
 	"sso.button_named":   "Sign in with %s",
 	"sso.or_password":    "Or sign in with your email address and password:",
@@ -408,11 +413,16 @@ var fi = map[string]string{
 	"notice.password_set":     "Uusi salasana asetettiin ja käyttäjä kirjattiin ulos kaikkialta.",
 	"notice.task_sent":        "Uusiminen lähetettiin tehtäväksi. Sen tila näkyy täällä.",
 
-	"login.title":        "Kirjaudu",
-	"login.intro":        "Pidä kirjaa vanhenevista pätevyyksistä, luvista, tarkastuksista ja muista asiakirjoista.",
-	"login.submit":       "Kirjaudu",
-	"login.failed":       "Sähköpostiosoite tai salasana on väärin.",
-	"login.throttled":    "Liian monta epäonnistunutta yritystä. Odota 15 minuuttia ja yritä uudelleen.",
+	"login.title":     "Kirjaudu",
+	"login.intro":     "Pidä kirjaa vanhenevista pätevyyksistä, luvista, tarkastuksista ja muista asiakirjoista.",
+	"login.submit":    "Kirjaudu",
+	"login.failed":    "Sähköpostiosoite tai salasana on väärin.",
+	"login.throttled": "Liian monta epäonnistunutta yritystä. Odota 15 minuuttia ja yritä uudelleen.",
+	// Eristetty tila (ISOLATED_MODE): näytetään ylläpitäjille.
+	"isolated.badge":  "Eristetty",
+	"isolated.notice": "Eristetty tila: sovellus ei ota yhteyksiä muihin palvelimiin. Kertakirjautuminen, JSP-IT Business Suiten ominaisuudet ja sähköposti ovat pois päältä, vaikka niiden asetukset olisi annettu. Kaikki muu toimii tavalliseen tapaan.",
+	"isolated.email":  "Sähköposti on pois päältä eristetyssä tilassa: muistutuksia ei lähetetä eikä jätetä jonoon.",
+
 	"sso.button":         "Kirjaudu kertakirjautumisella",
 	"sso.button_named":   "Kirjaudu: %s",
 	"sso.or_password":    "Tai kirjaudu sähköpostiosoitteella ja salasanalla:",

@@ -1,6 +1,7 @@
 {{define "content"}}
 {{$d := .Data}}
 <h1>{{.L.T "nav.settings"}}</h1>
+{{if .Auth.Isolated}}<p class="flash flash-info">{{.L.T "isolated.notice"}}</p>{{end}}
 <div class="grid-2">
 <section>
 <h2>{{.L.T "settings.general"}}</h2>
@@ -36,10 +37,12 @@
 <form method="post" action="/settings/run-reminders" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="secondary outline">{{$.L.T "settings.run_now"}}</button></form>
 </div>
 <p class="muted">{{$.L.T "settings.run_help"}}</p>
+{{else}}{{if .Auth.Isolated}}
+<p>{{.L.T "isolated.email"}}</p>
 {{else}}
 <p class="flash flash-info">{{.L.T "settings.email_off"}}</p>
 <p class="muted">{{.L.T "settings.email_howto"}}</p>
-{{end}}
+{{end}}{{end}}
 </section>
 </div>
 {{end}}

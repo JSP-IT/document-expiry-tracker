@@ -24,6 +24,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/demo"
 	"github.com/JSP-IT/document-expiry-tracker/internal/domain"
 	"github.com/JSP-IT/document-expiry-tracker/internal/i18n"
+	"github.com/JSP-IT/document-expiry-tracker/internal/outbound"
 	"github.com/JSP-IT/document-expiry-tracker/internal/reminders"
 	"github.com/JSP-IT/document-expiry-tracker/internal/sso"
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
@@ -88,6 +89,10 @@ func main() {
 
 // config is read from the environment.
 type config struct {
+	// Isolated is ISOLATED_MODE: no connections to other servers. Ignored names the settings it turns off.
+	Isolated bool
+	Ignored  []string
+
 	Host, Port    string
 	DatabasePath  string
 	BaseURL       string
@@ -137,6 +142,35 @@ func baseURLs(name, value string) ([]string, error) {
 	return out, nil
 }
 
+// outboundSettings are the settings of the connections to other servers: single sign-on, the suite and email.
+var outboundSettings = []string{
+	"OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_CLIENT_SECRET_FILE", "OIDC_PROVIDER_NAME",
+	"SUITE_URL", "SUITE_INTERNAL_URL", "SUITE_TASK_URLS", "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY",
+	"SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_PASSWORD_FILE", "SMTP_FROM",
+}
+
+// withoutOutbound hides the outbound settings from the rest of the configuration, so that isolated mode wins over
+// all of them, and returns the names of those that had a value. AUTH_LOCAL_LOGIN=false goes with them: a password is
+// the only way in when single sign-on is off.
+func withoutOutbound(getenv func(string) string) (func(string) string, []string) {
+	hidden := slices.Clone(outboundSettings)
+	if on, err := strconv.ParseBool(strings.TrimSpace(getenv("AUTH_LOCAL_LOGIN"))); err != nil || !on {
+		hidden = append(hidden, "AUTH_LOCAL_LOGIN")
+	}
+	var ignored []string
+	for _, name := range hidden {
+		if strings.TrimSpace(getenv(name)) != "" {
+			ignored = append(ignored, name)
+		}
+	}
+	return func(name string) string {
+		if slices.Contains(hidden, name) {
+			return ""
+		}
+		return getenv(name)
+	}, ignored
+}
+
 func loadConfig(getenv func(string) string) (config, error) {
 	get := func(k, def string) string {
 		if v := strings.TrimSpace(getenv(k)); v != "" {
@@ -180,7 +214,15 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return n
 	}
 
+	isolated := boolean("ISOLATED_MODE", false)
+	var ignored []string
+	if isolated {
+		getenv, ignored = withoutOutbound(getenv)
+	}
+
 	c := config{
+		Isolated:     isolated,
+		Ignored:      ignored,
 		Host:         get("HOST", "127.0.0.1"),
 		Port:         get("PORT", "8080"),
 		DatabasePath: get("DATABASE_PATH", filepath.Join("data", "tracker.db")),
@@ -294,31 +336,86 @@ func bootstrap(ctx context.Context, cfg config, st *store.Store, log *slog.Logge
 		return demo.SeedCategories(ctx, st, cfg.DefaultLang)
 	}
 	if n == 0 {
-		if cfg.AdminEmail == "" || cfg.AdminPassword == "" {
-			return errors.New("the database has no users: set ADMIN_EMAIL and ADMIN_PASSWORD (or ADMIN_PASSWORD_FILE) for the first start")
-		}
-		if !reminders.ValidAddress(cfg.AdminEmail) {
-			return errors.New("ADMIN_EMAIL is not a valid email address")
-		}
-		if err := auth.ValidatePassword(cfg.AdminPassword); err != nil {
-			return fmt.Errorf("ADMIN_PASSWORD: %w", err)
-		}
-		hash, err := auth.HashPassword(cfg.AdminPassword)
-		if err != nil {
-			return err
-		}
-		if _, err := st.CreateUser(ctx, store.User{Email: cfg.AdminEmail, Name: cfg.AdminName, Role: store.RoleAdmin,
-			Language: cfg.DefaultLang, Active: true, PasswordHash: hash}); err != nil {
+		if err := createAdmin(ctx, cfg, st, "the database has no users: set ADMIN_EMAIL and ADMIN_PASSWORD (or ADMIN_PASSWORD_FILE) for the first start"); err != nil {
 			return err
 		}
 		log.Info("created the first administrator", "email", cfg.AdminEmail)
-		if err := demo.SeedCategories(ctx, st, cfg.DefaultLang); err != nil {
+		return demo.SeedCategories(ctx, st, cfg.DefaultLang)
+	}
+	if cfg.Isolated {
+		if used, err := isolatedAdmin(ctx, cfg, st, log); used || err != nil {
 			return err
 		}
-	} else if cfg.AdminPassword != "" {
+	}
+	if cfg.AdminPassword != "" {
 		log.Warn("ADMIN_PASSWORD is set but users already exist: it is ignored; remove it from the environment")
 	}
 	return nil
+}
+
+// adminHash checks ADMIN_EMAIL and ADMIN_PASSWORD and returns the hash of the password. The error is missing when they
+// are not set.
+func adminHash(cfg config, missing string) (string, error) {
+	if cfg.AdminEmail == "" || cfg.AdminPassword == "" {
+		return "", errors.New(missing)
+	}
+	if !reminders.ValidAddress(cfg.AdminEmail) {
+		return "", errors.New("ADMIN_EMAIL is not a valid email address")
+	}
+	if err := auth.ValidatePassword(cfg.AdminPassword); err != nil {
+		return "", fmt.Errorf("ADMIN_PASSWORD: %w", err)
+	}
+	return auth.HashPassword(cfg.AdminPassword)
+}
+
+// createAdmin adds the administrator of ADMIN_EMAIL and ADMIN_PASSWORD.
+func createAdmin(ctx context.Context, cfg config, st *store.Store, missing string) error {
+	hash, err := adminHash(cfg, missing)
+	if err != nil {
+		return err
+	}
+	_, err = st.CreateUser(ctx, store.User{Email: cfg.AdminEmail, Name: cfg.AdminName, Role: store.RoleAdmin,
+		Language: cfg.DefaultLang, Active: true, PasswordHash: hash})
+	return err
+}
+
+// isolatedAdmin gives an administrator a way in when isolated mode has turned single sign-on off and no active
+// administrator has a password: ADMIN_EMAIL and ADMIN_PASSWORD, as at the first start. The address of an existing
+// administrator gets the password, a new address becomes an administrator. Nobody else's rights change, and nothing
+// happens when an administrator can sign in already. It tells whether the settings were used.
+func isolatedAdmin(ctx context.Context, cfg config, st *store.Store, log *slog.Logger) (bool, error) {
+	const missing = "isolated mode turns single sign-on off and no active administrator has a password: set ADMIN_EMAIL and ADMIN_PASSWORD (or ADMIN_PASSWORD_FILE)"
+	users, err := st.Users(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, u := range users {
+		if u.Role == store.RoleAdmin && u.Active && u.HasPassword() {
+			return false, nil
+		}
+	}
+	u, err := st.UserByEmail(ctx, cfg.AdminEmail)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		if err := createAdmin(ctx, cfg, st, missing); err != nil {
+			return false, err
+		}
+		log.Info("created an administrator for isolated mode")
+		return true, nil
+	case err != nil:
+		return false, err
+	case u.Role != store.RoleAdmin || !u.Active:
+		return false, errors.New("ADMIN_EMAIL is the address of a user who is not an active administrator: use an administrator's address or a new one")
+	}
+	hash, err := adminHash(cfg, missing)
+	if err != nil {
+		return false, err
+	}
+	if err := st.SetPassword(ctx, u.ID, hash, ""); err != nil {
+		return false, err
+	}
+	log.Info("set the administrator's password for isolated mode")
+	return true, nil
 }
 
 func firstAdmin(ctx context.Context, st *store.Store) (int64, error) {
@@ -335,6 +432,10 @@ func firstAdmin(ctx context.Context, st *store.Store) (int64, error) {
 }
 
 func serve(ctx context.Context, cfg config, log *slog.Logger) error {
+	if cfg.Isolated {
+		log.Info("isolated mode: no connections to other servers", "ignored settings", strings.Join(cfg.Ignored, ", "))
+	}
+	out := outbound.New(cfg.Isolated)
 	st, err := openStore(cfg)
 	if err != nil {
 		return err
@@ -354,24 +455,24 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	var mailer reminders.Mailer
 	var scheduler *reminders.Scheduler
 	if cfg.SMTP.Enabled() {
-		mailer = &reminders.SMTPMailer{Config: cfg.SMTP}
+		mailer = &reminders.SMTPMailer{Config: cfg.SMTP, Out: out}
 		scheduler = &reminders.Scheduler{Store: st, Mailer: mailer, Location: time.Local, BaseURL: cfg.BaseURL,
 			DefaultLang: cfg.DefaultLang, Logger: log}
 		go scheduler.Loop(ctx, cfg.ReminderEvery)
 		log.Info("email reminders on", "smtp", net.JoinHostPort(cfg.SMTP.Host, strconv.Itoa(cfg.SMTP.Port)), "every", cfg.ReminderEvery)
-	} else {
+	} else if !cfg.Isolated {
 		log.Warn("email reminders off: SMTP_HOST is not set")
 	}
 	go cleanSessions(ctx, st, cfg, log)
 
 	var ssoClient *sso.Client
 	if cfg.SSO.Issuer != "" {
-		ssoClient = sso.New(cfg.SSO, nil)
+		ssoClient = sso.New(cfg.SSO, out)
 		log.Info("single sign-on on", "issuer", cfg.SSO.Issuer, "client", cfg.SSO.ClientID, "password sign-in", cfg.LocalLogin)
 	} else if len(cfg.SuiteTaskURLs) > 0 {
 		log.Warn("SUITE_TASK_URLS is ignored without single sign-on (OIDC_ISSUER)")
 	}
-	srv, err := web.New(web.Config{CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy, SessionIdle: cfg.SessionIdle,
+	srv, err := web.New(web.Config{Out: out, CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy, SessionIdle: cfg.SessionIdle,
 		SessionMax: cfg.SessionMax, Location: time.Local, DefaultLang: cfg.DefaultLang, BaseURL: cfg.BaseURL, Version: version,
 		SSO: ssoClient, NoLocalLogin: !cfg.LocalLogin, SSOProviderName: cfg.SSOName, SuiteURL: cfg.SuiteURL,
 		SuiteInternalURL: cfg.SuiteInternalURL, SuiteTaskURLs: cfg.SuiteTaskURLs},

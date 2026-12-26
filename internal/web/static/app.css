@@ -174,6 +174,10 @@ button.danger.outline {
   color: var(--det-none);
   font-weight: 500;
 }
+/* The badge of isolated mode is a link: it keeps the tag's colour, for the contrast. */
+header.site a.tag {
+  color: var(--det-none);
+}
 .status-expired {
   --det-fg: var(--det-expired);
   --det-bg: var(--det-expired-bg);

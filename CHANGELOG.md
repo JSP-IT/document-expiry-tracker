@@ -17,6 +17,11 @@ All notable changes to this project are documented in this file. The format is b
 - The README tells in which operating modes the tracker works, and what it exchanges with each JSP-IT application.
 - **Only mine** in the suite dashboard's Today shows the documents you are responsible for.
 
+### Changed
+
+- On narrow screens the menu opens from a **Menu** button, and the page no longer scrolls sideways. The link back to
+  JSP-IT Business Suite is always first in the header, on a phone as *← Suite*.
+
 ### Fixed
 
 - The suite dashboard's Today showed old reminders as overdue. Now only the documents that have expired are overdue there,

@@ -7,7 +7,7 @@
 ![htmx](https://img.shields.io/badge/htmx-2-3d72d7)
 ![SQLite](https://img.shields.io/badge/SQLite-embedded-003b57)
 
-> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Document Expiry Tracker also works on its own, as described below.
+> **Part of [Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Document Expiry Tracker also works on its own, as described below.
 
 A self-hosted tracker for **documents that expire**: employee qualifications and cards, safety training,
 equipment inspections, business permits, insurance certificates and professional certifications. It shows what
@@ -20,7 +20,7 @@ telemetry; email reminders use your own SMTP server.
 
 ![Overview: documents by status, the documents that need attention and recent renewals](docs/screenshots/dashboard.png)
 
-> **Status: v0.8.5** (fixes a mix-up between sent tasks). Version 0.8 takes documents from Contract Reminder and Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite), such as the insurance certificate a contract requires or a newcomer's work permit, with a link back, and tells those apps how the documents are doing; version 0.7 sends the renewal of an expiring document as a task to Business Checklists or Employee Onboarding in [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the task's status on the document; version 0.6 sends the tracker's notifications to the bell of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.9.0.** One language and one sign-out with the suite, and an isolated mode for closed networks. Version 0.8 takes documents from Contract Reminder and Employee Onboarding in [Business Suite](https://github.com/JSP-IT/jsp-business-suite), such as the insurance certificate a contract requires or a newcomer's work permit, with a link back, and tells those apps how the documents are doing; version 0.7 sends the renewal of an expiring document as a task to Business Checklists or Employee Onboarding in [Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the task's status on the document; version 0.6 sends the tracker's notifications to the bell of [Business Suite](https://github.com/JSP-IT/jsp-business-suite) and shows the suite's bell and the administrators' messages in the tracker's own pages; version 0.5 lets [Business Suite](https://github.com/JSP-IT/jsp-business-suite) move the tracker's data to another suite installation; version 0.4 added the agenda for the suite's calendars and example data that the suite adds and removes; version 0.3 added the dashboard feed and version 0.2 single sign-on (OpenID Connect) and the suite integration. See the [changelog](CHANGELOG.md).
 
 > **Not a compliance system.** The tracker reminds and reports based on the dates you enter. It does not check the
 > documents themselves, and its reports do not prove that legal or contractual requirements are met.
@@ -36,7 +36,7 @@ telemetry; email reminders use your own SMTP server.
 - [How statuses and reminders work](#how-statuses-and-reminders-work)
 - [Renewals](#renewals)
 - [Roles and confidential documents](#roles-and-confidential-documents)
-- [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite)
+- [Single sign-on and Business Suite](#single-sign-on-and-business-suite)
 - [Email (SMTP)](#email-smtp)
 - [Configuration](#configuration)
 - [Backup and restore](#backup-and-restore)
@@ -58,8 +58,8 @@ telemetry; email reminders use your own SMTP server.
 - **Email reminders**: each reminder step is sent once to each recipient, plus one notice after the expiry date.
   One recipient gets one digest email, even with many documents due. Failed emails are retried.
 - **Renewals**: record a renewal with suggested new dates; the old dates go to the document's history. In
-  JSP-IT Business Suite, send the renewal as a task to a checklist or an onboarding and see its status.
-- **Documents from other suite apps**: in JSP-IT Business Suite, a contract or an onboarding adds the certificate,
+  Business Suite, send the renewal as a task to a checklist or an onboarding and see its status.
+- **Documents from other suite apps**: in Business Suite, a contract or an onboarding adds the certificate,
   licence or permit it needs, with a link back, and shows its expiry status.
 - **Calendar**: a month view of expiry dates (Monday first) and a list of the month's expiries.
 - **Search and filters** by text, category, responsible person, status and archived documents. Filters stay in the
@@ -105,14 +105,14 @@ The database is in the `tracker-data` volume (`/data/tracker.db` in the containe
 user, has no shell and reports its health to Docker.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.8.5`, or `0.8` for the latest 0.8 release).
+`ghcr.io/jsp-it/document-expiry-tracker:<version>` (for example `0.9.0`, or `0.9` for the latest 0.9 release).
 
 ### Demo data
 
 Start with `DEMO_DATA=true` to add made-up people and 14 example documents in all states, with renewal history.
 Demo data is added only to a database without documents. The demo people (`maria@example.com`,
 `tom@example.com`, `vera@example.com`) cannot sign in until an administrator sets a password for them.
-In [JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite) an administrator adds and removes example data
+In [Business Suite](#single-sign-on-and-business-suite) an administrator adds and removes example data
 from the suite instead.
 
 ```bash
@@ -158,7 +158,7 @@ ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=local-dev-password DEMO_DATA=true g
 
 ## Operating Modes and Deployment Options
 
-Document Expiry Tracker works completely on its own, without JSP-IT Business Suite or any other app. The default mode is
+Document Expiry Tracker works completely on its own, without Business Suite or any other app. The default mode is
 a **standalone server with the tracker's own user accounts**: email, single sign-on and the suite are off until you set
 them.
 
@@ -168,7 +168,7 @@ them.
 | Server | Supported | One server and one database for the whole organization; people use it with a browser at the same time. |
 | Local | Not supported | The data is never kept in the browser. You can still run the server on your own computer: the binary answers only on that computer unless you set `HOST`. |
 | Offline | Not supported | The browser needs a connection to the tracker's server. The server itself needs no internet. |
-| Isolated | Supported **from the next release** | `ISOLATED_MODE=true`: the server makes no connections to other servers. See [Isolated mode](#isolated-mode). |
+| Isolated | Supported | `ISOLATED_MODE=true`: the server makes no connections to other servers. See [Isolated mode](#isolated-mode). |
 | Headless | Not supported | The [commands](#commands) are for maintenance; the statuses and reports need the server. |
 | Suite-integrated | Supported | Optional: single sign-on, the dashboard, calendars, notifications, tasks and documents from other apps. See [Integrations](#integrations-with-other-jsp-it-applications). |
 
@@ -205,7 +205,7 @@ them.
 
 ### Isolated mode
 
-*From the next release.* `ISOLATED_MODE=true` stops every connection from the tracker to other servers, whatever the
+`ISOLATED_MODE=true` stops every connection from the tracker to other servers, whatever the
 other settings say:
 
 - **Off:** reminder emails, single sign-on, the suite's bell and messages, and tasks to other apps. The addresses under
@@ -228,7 +228,7 @@ it without a connection to the server. What the modes mean in every JSP-IT app i
 ## Integrations with other JSP-IT applications
 
 Every integration is optional, and the tracker does all its own work without them. They need
-[single sign-on](#single-sign-on-and-jsp-it-business-suite), which JSP-IT Business Suite sets up for you.
+[single sign-on](#single-sign-on-and-business-suite), which Business Suite sets up for you.
 
 | Application | Integration | Data exchanged | Requirements |
 | --- | --- | --- | --- |
@@ -237,7 +237,7 @@ Every integration is optional, and the tracker does all its own work without the
 | [Business Checklists](https://github.com/JSP-IT/business-checklists) and Employee Onboarding | A renewal is sent as a task | **Out:** the title, due date, the document's details, the assignee's email address and a link. **In:** the task's status | `SUITE_TASK_URLS` here; editor or administrator here and the right to add tasks there |
 | [Business Calendar](https://github.com/JSP-IT/business-calendar) | Expiries and reminder days in the shared calendar | **Out:** the names and dates of the documents that the person may see | `SUITE_AGENDA_URLS` in Business Calendar |
 | [Meeting Minutes](https://github.com/JSP-IT/meeting-minutes) | Coming expiries as topics of a meeting | **Out:** the names and dates of the documents that the person may see | `SUITE_AGENDA_URLS` in Meeting Minutes |
-| [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) | Dashboard, notifications, example data and moving to another installation | **Out:** numbers, the day's events, notifications and, for an administrator, an export file. **In:** the number of unread notifications, the administrators' messages and an import file. **Both ways:** the person's language | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL`; `SUITE_URL` for the bell |
+| [Business Suite](https://github.com/JSP-IT/jsp-business-suite) | Dashboard, notifications, example data and moving to another installation | **Out:** numbers, the day's events, notifications and, for an administrator, an export file. **In:** the number of unread notifications, the administrators' messages and an import file. **Both ways:** the person's language | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `BASE_URL`; `SUITE_URL` for the bell |
 
 Practical examples:
 
@@ -253,7 +253,7 @@ Practical examples:
   weekly meeting takes the next ones on its agenda.
 
 **Setting up.** The suite sets the addresses and the sign-in for its own apps. If you connect the apps yourself, see
-[Single sign-on](#single-sign-on-and-jsp-it-business-suite), [Renewals as tasks](#renewals-as-tasks-in-other-suite-apps),
+[Single sign-on](#single-sign-on-and-business-suite), [Renewals as tasks](#renewals-as-tasks-in-other-suite-apps),
 [Documents from other suite apps](#documents-from-other-suite-apps) and [Configuration](#configuration).
 
 **Sign-in and roles.** An app always asks with the signed-in person's own right. Another app's user sees and changes only
@@ -352,10 +352,10 @@ A **confidential** document is visible only to the administrators and its respon
 other users' lists, calendar, overview and reports, and its page answers "not found" to them. An editor can make a
 document confidential only when they are its responsible person, so that they do not lose sight of it themselves.
 
-## Single sign-on and JSP-IT Business Suite
+## Single sign-on and Business Suite
 
 The tracker can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any
-other standard provider. In [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
+other standard provider. In [Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
 you: one sign-in for all the suite's apps, the suite dashboard shows the tracker's numbers and the day's
 expiries, reminders and renewals, and the suite's calendars show the expiries and reminders.
 
@@ -524,7 +524,7 @@ endpoints need single sign-on (404 without it); the tracker needs no setting of 
 
 The suite moves an organization's data from one installation to another, for example from a hosted suite to its own
 server, with one export and one import: its dashboard gathers every app's export into one encrypted package and
-later feeds it to the apps of an empty installation. See the [JSP-IT Business Suite
+later feeds it to the apps of an empty installation. See the [Business Suite
 README](https://github.com/JSP-IT/jsp-business-suite#readme). For the tracker this is:
 
 - `GET /api/suite/export` answers everything the organization keeps in the tracker as one JSON document
@@ -610,15 +610,15 @@ All settings are environment variables. A value can also be read from a file wit
 | `REMINDER_INTERVAL_MINUTES` | `60` | How often reminders are checked (5–1440). |
 | `DEMO_DATA` | `false` | Add the demo data to an empty database. Never in production. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `ISOLATED_MODE` | `false` | From the next release. `true` stops every connection to other servers and wins over the email, single sign-on and suite settings; a value that is not clear stops the start. See [Isolated mode](#isolated-mode). |
-| `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `BASE_URL`. See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
+| `ISOLATED_MODE` | `false` | `true` stops every connection to other servers and wins over the email, single sign-on and suite settings; a value that is not clear stops the start. See [Isolated mode](#isolated-mode). |
+| `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `BASE_URL`. See [Single sign-on](#single-sign-on-and-business-suite). |
 | `OIDC_CLIENT_ID` | `document-expiry-tracker` | The tracker's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`). |
 | `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in and user and password management when single sign-on is on. Ignored in isolated mode. |
-| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the header. With single sign-on also the suite's bell and messages. |
+| `SUITE_URL` | – | Address of the Business Suite dashboard, linked from the header. With single sign-on also the suite's bell and messages. |
 | `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for the tracker's own calls (the bell and messages), for example `http://portal:8080` in the suite's Compose network. |
-| `SUITE_TASK_URLS` | – | Internal base addresses of the JSP-IT Business Suite apps that take renewals as tasks, comma separated, for example `http://checklists:3000,http://onboarding:8080`. Needs single sign-on; empty hides the feature. See [Renewals as tasks](#renewals-as-tasks-in-other-suite-apps). |
+| `SUITE_TASK_URLS` | – | Internal base addresses of the Business Suite apps that take renewals as tasks, comma separated, for example `http://checklists:3000,http://onboarding:8080`. Needs single sign-on; empty hides the feature. See [Renewals as tasks](#renewals-as-tasks-in-other-suite-apps). |
 
 Behind a reverse proxy, pass the original `Host` header (for example `proxy_set_header Host $host;` in nginx): the
 tracker refuses form posts whose `Origin` does not match it.
@@ -663,7 +663,7 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 The tracker stores names, email addresses and whatever you write about the documents, all in your own database. It
 does not store the documents themselves. Logs contain no document details. Nothing is sent anywhere except the
-reminder emails, to the recipients you set, and, in JSP-IT Business Suite, the export that an administrator
+reminder emails, to the recipients you set, and, in Business Suite, the export that an administrator
 starts to move the data to another suite installation, and the person's own access token, with which the tracker
 asks the suite's dashboard for the person's bell and messages and, when the person sends a renewal as a task, the
 task's text, due date and assignee to the app the person chooses. In [isolated mode](#isolated-mode) the server sends

@@ -6,9 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
 ### Security
 
-- Signing out of JSP-IT Business Suite or another of its apps now also signs you out here, and an open page leads to the
+- Signing out of Business Suite or another of its apps now also signs you out here, and an open page leads to the
   sign-in. Before, the tracker stayed signed in for up to 7 days, also for the next person at a shared computer. The provider
   must have the back-channel logout URL, which the suite sets. Sessions from before the update end as before.
 
@@ -18,7 +20,7 @@ All notable changes to this project are documented in this file. The format is b
   sign-on, suite features or tasks, whatever the other settings say. Administrators see it on every page and in
   *Settings*, and everything else works as usual. If nobody has a password yet, `ADMIN_EMAIL` and `ADMIN_PASSWORD` give
   an administrator one at the start.
-- The example data of JSP-IT Business Suite can now have working links between the apps: the insurance certificate leads
+- The example data of Business Suite can now have working links between the apps: the insurance certificate leads
   to its contract, the safety card to its onboarding and the sent task to its checklist, when the suite gives the links.
 - The README tells in which operating modes the tracker works, and what it exchanges with each JSP-IT application.
 - **Only my tasks** in the suite dashboard's Today shows the documents you are responsible for.
@@ -27,12 +29,12 @@ All notable changes to this project are documented in this file. The format is b
 
 - On narrow screens the menu opens from a **Menu** button, and no page scrolls sideways. The link back to
   the suite is always first in the header and says **Business Suite**, also on a phone. Every page calls the suite so.
-- In Finnish, the tracker and the other apps of JSP-IT Business Suite are called by their Finnish names everywhere, as here
+- In Finnish, the tracker and the other apps of Business Suite are called by their Finnish names everywhere, as here
   *Asiakirjaseuranta*. Earlier the names were partly in English.
 
 ### Fixed
 
-- The tracker now follows the language chosen in JSP-IT Business Suite: it opens in that language, and a page opened from
+- The tracker now follows the language chosen in Business Suite: it opens in that language, and a page opened from
   another app, a bookmark or an email changes to it, unless you have already typed something on it. A language chosen in
   the tracker under *Account* is now used in the whole suite.
 - The suite dashboard's Today showed old reminders as overdue. Now only the documents that have expired are overdue there,
@@ -279,7 +281,8 @@ First release.
 - Docker image (distroless, non-root, health check) and Compose file; release binaries for Linux (x64, Arm64),
   Windows (x64) and macOS (Apple silicon).
 
-[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.5...HEAD
+[Unreleased]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.5...v0.9.0
 [0.8.5]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/JSP-IT/document-expiry-tracker/compare/v0.8.2...v0.8.3

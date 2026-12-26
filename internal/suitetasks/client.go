@@ -1,4 +1,4 @@
-// Package suitetasks sends document renewals as tasks to other JSP-IT Business Suite apps, such as Business
+// Package suitetasks sends document renewals as tasks to other Business Suite apps, such as Business
 // Checklists and Employee Onboarding (SUITE_TASK_URLS), and asks them how the tasks are doing: their targets
 // (GET /api/suite/tasks/targets), a new task (POST /api/suite/tasks) and the tasks' status (GET
 // /api/suite/tasks?ids=). The calls go from the tracker's server with the person's own access token (integration

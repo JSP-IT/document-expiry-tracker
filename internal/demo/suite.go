@@ -8,7 +8,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/store"
 )
 
-// The demo data of JSP-IT Business Suite (POST /api/suite/demo): the documents of a small Finnish company, Esimerkki Oy
+// The demo data of Business Suite (POST /api/suite/demo): the documents of a small Finnish company, Esimerkki Oy
 // (Example Ltd). The store marks every row, so that the suite can remove the data again. The people are made up and
 // their addresses end in .invalid, a domain that can never be real.
 

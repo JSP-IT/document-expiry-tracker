@@ -19,7 +19,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/suitetasks"
 )
 
-// "Send as a task": the renewal of an expiring or expired document goes as a task to another JSP-IT Business
+// "Send as a task": the renewal of an expiring or expired document goes as a task to another Business
 // Suite app (SUITE_TASK_URLS), such as Business Checklists or an onboarding in Employee Onboarding, and the document
 // shows the task's status there. The browser talks only to the tracker; the tracker calls the other apps with the
 // person's own access token, which never reaches the browser. A task that is done does not renew the document:

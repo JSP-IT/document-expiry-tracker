@@ -21,7 +21,7 @@ import (
 	"github.com/JSP-IT/document-expiry-tracker/internal/suitetasks"
 )
 
-// Documents from other JSP-IT Business Suite apps (integration contract 1, "Document endpoints"): a contract in
+// Documents from other Business Suite apps (integration contract 1, "Document endpoints"): a contract in
 // Contract Reminder or an onboarding in Employee Onboarding makes a document here, such as the insurance certificate
 // the contract requires or the newcomer's work permit, with a link back, and later asks how the documents are doing.
 //

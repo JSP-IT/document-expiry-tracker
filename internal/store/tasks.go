@@ -15,7 +15,7 @@ const (
 	TaskCancelled = "cancelled"
 )
 
-// DocumentTask is a document's renewal sent as a task to another JSP-IT Business Suite app.
+// DocumentTask is a document's renewal sent as a task to another Business Suite app.
 type DocumentTask struct {
 	DocumentID int64
 	ExpiryDate domain.Date // the expiry date the renewal was for
